@@ -1,0 +1,65 @@
+# Verification record
+
+Run from `rtlamr/python`. Keep production data, USB and accounts separate. Use a test meter, an isolated channel or feed and disposable credentials. Do not paste credentials, full meter IDs or raw service responses into test logs.
+
+## Offline cases
+
+The Windows run with Python 3.14.6 passed all 45 tests, with no skips. This includes two checks of discovery mode, one using the compiled reader with synthetic samples. The browser check also covered a 390 × 844 display and a custom 47-minute overlay bookmark.
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+On Windows use `py -3 -m unittest discover -s tests -v`. The tests use temporary SQLite files, controlled timestamps and loopback receivers. The two HTTPS tests require OpenSSL for a disposable certificate. The two binary integration tests require `rtlamr` on PATH, `bin/rtlamr.exe` on Windows or an absolute path in `TEST_RTLAMR`. Check the skipped count. Test names 01–31 follow the supplied acceptance checklist. Additional cases cover configuration errors, restart boundaries, clock alignment, outage flags, binary output and fallback behavior.
+
+| Cases | Input and expected result | Observed on this Windows host |
+| --- | --- | --- |
+| 01–06 | Baseline, 10 × 10 Wh at 30 s, unchanged counts, 1 Wh, resets, split boundaries | Passed. 1.20 kW, 0.100 kWh, measured zero and 0.001 kWh retained. The 75 s gap split into 30 and 45 s. |
+| 07–12 | 95 Wh correction, overlap at offset 37 s with 255→0 wrap, one full IDM, three missing windows, confirmed zero and retention | Passed. One result at 1.14 kW, 47 intervals on cold start, no gap total added, exact cutoff retained. |
+| 13–17 | Local web server, duration and view fallback, live, recovered, missing and low values, blocked diagnostics and failure data | Passed. Both restricted routes returned 403 and the graph remained available. Browser inspection confirmed URL changes, zero baseline, dashed recovery, shaded missing time and local refresh. |
+| 18–22 | Fresh pairs, duplicates, outage, IDM-only recovery and child exits | Passed. Timeout changed from 240 to 90 s. Silent periods reached 1, 2, 3 at 90, 180, 270 s. The simulated child stopped cleanly. |
+| 23–27 | Disabled and slow destinations, steady power, original end time, live gap and offline gap | Passed. Local MQTT captured numeric topics and the tagged nanosecond point. Local HTTPS captured the four metrics and fields. Unknown reception details stayed absent. |
+| 28–31 | Confirmation and delayed correction, 300/600/900 s retries, batch and replacement policy | Passed. Late unsent correction won, attempts survived reopening SQLite, timestamps were unique and chronological, only opted-in InfluxDB got a replacement. |
+| Additional | Missing sections or credentials, invalid spacing, disabled targets, replay, early IDM, restart, identity guard, outage flags and latest-only uploads | Passed. Incomplete targets were skipped, unaffected targets remained usable and diagnostics contained no supplied secrets. |
+| Compiled reader | Synthetic Manchester I/Q for two IDs, SCM+ and IDM, plus a separate silent stream | Passed. The local Windows Go binary filtered the other meter, emitted both real JSON formats, restored 47 windows and restarted on silence. No RF was transmitted. |
+
+Retain the verbose test output with the revision and date when repeating this suite. An earlier test queued five minutes before polling a live topic, which correctly discarded stale values. Case 24 now polls on arrival as the live worker does.
+
+## Compose and platform checks
+
+```sh
+python3 tests/compose_check.py --config-only
+python3 tests/compose_check.py
+sh tests/platforms.sh
+```
+
+The first command only needs the Compose CLI. Set `COMPOSE_BIN` to use a standalone CLI. The second needs Linux Docker Engine, uses an isolated project and temporary directory, builds both images and uses a neutral I/Q simulator in place of the device. The final script needs Buildx with suitable native builders or emulation. It builds and loads each image locally and checks its architecture and binaries. Record native and emulated results separately.
+
+| # | Check | Result here |
+| --- | --- | --- |
+| 1 | Resolve Compose, build images, verify Python, SQLite, assets, reader and radio | Configuration passed with Compose v5.8.1. Engine builds pending. |
+| 2 | Delay simulated radio and check both pages and retry count | Engine test pending. Windows child and web tests passed. |
+| 3 | Restart simulated radio and verify a fresh reader connects | Engine test pending. |
+| 4 | Terminate only the child and verify restart with pages available | Engine test pending. Native child test passed. |
+| 5 | Seed two confirmed windows, one sent, one pending. Recreate and compare the last attempt | Engine test pending. SQLite reopen tests passed. |
+| 6 | Use custom data path, address and port. Run with database on read-only mount | Configuration passed. Read-only container check pending. |
+| 7 | Check the web mapping and that only radio gets a single device | Configuration passed. Actual container and device inspection pending. |
+| 8 | Build and run linux/amd64, linux/arm64 and linux/arm/v7 | Cross-compiled Go reader for all three using Go 1.26.12. Verified ELF machine IDs 62, 183 and 40. No image execution or emulation here. |
+| 9 | Disable local profile, disconnect and restore simulated external radio | Remote configuration resolved to monitor alone. Runtime pending. |
+| 10 | Switch local to remote with the same data path | Engine test pending. Verify USB release on actual host. |
+
+Docker Engine and WSL were unavailable during these checks. In a subsequent native Windows test, WinUSB recognized an RTL-SDR Blog V4 with an R828D tuner. The local reader connected after a startup retry. Both web pages responded with HTTP 200, all four publishers were disabled and there were no send attempts. A separate unfiltered hardware scan decoded SCM+ and IDM messages. The local meter identity and unit calibration still require confirmation.
+
+## Installation and cutover
+
+1. Stop the old reader first. Start a single radio with the intended device selected. On each x86-64 and ARM host inspect `docker compose ps` and the devices in `docker inspect` for each container. Confirm the monitor has no USB access, only the web endpoint is published and valid messages return after restarting the radio. Repeat in remote mode without starting a local radio. Arrange any remote disconnect with its operator.
+2. With no simultaneous monitor, capture the installed reader output for the selected meter. Example for a native radio, replacing the sample ID. Keep the capture private.
+
+   ```sh
+   rtlamr -server=127.0.0.1:1234 -msgtype=scm+,idm -filterid=12345678 -format=json -duration=20m > capture.jsonl
+   ```
+
+   Expect timezone-aware `Time`, `Type` and `Message`. Check SCM+ `EndpointID` and `Consumption`, IDM `ERTSerialNumber`, `ConsumptionIntervalCount`, `TransmitTimeOffset` and the 47 differentials. Wait longer if needed. A meter that transmits only SCM+ cannot supply IDM recovery.
+3. Compare several IDM end times calculated as `Time - TransmitTimeOffset / 16 seconds` with the configured phase. Use seconds modulo 300 for `interval_offset`. Check repeated values, not one delayed packet. The diagnostics page reports the last rejected phase. Compare cumulative count changes against the physical display over a known period. Sum overlapping IDM changes in the same windows and compare with live estimates. Set both scales independently. Use a fresh data path when changing scales or phase. Verify zero and a known load before enabling any publishing.
+4. Test each destination in isolation. Check the numeric MQTT values, original nanosecond timestamps through the actual subscriber, multiline handling and same-time replacement before enabling either Influx option. Check a historical JSON batch and, if wanted, multiple CSV timestamps on the installed IoTPlotter feed. Check the four ThingSpeak fields, original UTC times and uniqueness on a fresh test channel. Compare recovered rows with SQLite including absent gap or raw count.
+5. Record the exact UTC transition time, site configuration, expected and observed measurements, and any redacted mismatch. Confirm the new chart and subscribers use kW for power and kWh for interval energy. Live scale, interval phase, receiver, remote bridge and production API checks are outstanding. Follow the rollback instructions in [README.md](README.md) if necessary.

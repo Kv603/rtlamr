@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reader diagnostics</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/stats.js" defer></script>
+</head>
+<body class="stats">
+<header>
+  <svg class="logo" viewBox="0 0 48 32" aria-hidden="true"><path d="M2 17H12L18 4L26 29L33 10L37 17H46"/></svg>
+  <h1>Reader diagnostics</h1>
+  <a href="/">Power graph ↗</a>
+</header>
+<main>
+  <p class="sub" id="updated" role="status">Connecting…</p>
+  <div class="pair">
+    <section><h2>Reader process</h2><dl id="process"></dl></section>
+    <section><h2>Meter reception</h2><dl id="meter"></dl></section>
+  </div>
+  <section><h2>Publishing</h2><table id="uploads"></table></section>
+  <section><h2>SQLite history</h2><dl id="storage"></dl>
+    <details><summary id="unresolved"></summary><div id="missing"></div></details>
+    <details><summary id="resolved"></summary><div id="recovered"></div></details>
+  </section>
+  <section><h2>Live interruptions</h2><table id="gaps"></table></section>
+  <section><h2>Recent reader events</h2><table id="events"></table></section>
+</main>
+</body>
+</html>

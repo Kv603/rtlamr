@@ -1,0 +1,42 @@
+services:
+  monitor:
+    build:
+      context: ..
+      dockerfile: python/monitor.Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 20s
+    command: ["--config", "/config/${CONFIG_FILE:-monitor.toml}"]
+    environment:
+      AMR_SERVER: "${RTL_TCP_SERVER:-radio:1234}"
+      AMR_METER_ID: "${METER_ID:-}"
+      AMR_WH_PER_COUNT: "${WH_PER_COUNT:-}"
+      AMR_IDM_WH_PER_COUNT: "${IDM_WH_PER_COUNT:-}"
+      AMR_INTERVAL_OFFSET: "${INTERVAL_OFFSET:-}"
+      AMR_DATABASE: /data/amr.sqlite3
+      AMR_LISTEN: 0.0.0.0
+      AMR_PORT: "8080"
+    ports:
+      - "${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    user: "${MONITOR_UID:-1000}:${MONITOR_GID:-1000}"
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:-./data}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CONFIG_DIR:-./config}
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+
+  radio:
+    profiles: ["local"]
+    build:
+      context: .
+      dockerfile: radio.Dockerfile
+    restart: unless-stopped
+    devices:
+      - "${RTL_USB_DEVICE:-/dev/bus/usb/001/002}:${RTL_USB_DEVICE:-/dev/bus/usb/001/002}:rw"
+    command: ["-a", "0.0.0.0", "-p", "1234", "-d", "${RTL_DEVICE_INDEX:-0}"]

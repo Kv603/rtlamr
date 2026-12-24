@@ -1,0 +1,11 @@
+{"Time":"2026-01-01T00:00:00.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1000}}
+{"Time":"2026-01-01T00:00:30.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1010}}
+{"Time":"2026-01-01T00:01:00.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1020}}
+{"Time":"2026-01-01T00:01:30.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1030}}
+{"Time":"2026-01-01T00:02:00.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1040}}
+{"Time":"2026-01-01T00:02:30.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1050}}
+{"Time":"2026-01-01T00:03:00.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1060}}
+{"Time":"2026-01-01T00:03:30.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1070}}
+{"Time":"2026-01-01T00:04:00.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1080}}
+{"Time":"2026-01-01T00:04:30.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1090}}
+{"Time":"2026-01-01T00:05:00.000Z","Offset":0,"Length":0,"Type":"SCM+","Message":{"EndpointID":12345678,"Consumption":1100}}
