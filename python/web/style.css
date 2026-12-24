@@ -71,3 +71,66 @@ summary { cursor:pointer; color:#192436 }
   #range { gap:6px }
   button, input, select { padding:8px }
 }
+
+/* Only the wall view owns the viewport. Let the plot shrink before clipping labels. */
+#wall-actions, #summary, #wall-key { display:none }
+#wall { color:var(--blue); font-weight:600 }
+html.wall, .wall .dashboard { height:100%; min-height:0; overflow:hidden; background:#f8fbfe }
+.wall {
+  --ink:#132b42; --sub:#41596d; --ocean:#00749f; --peak:#b34b02; --grid:#d5e1e9;
+  color:var(--ink);
+}
+.wall .toolbar, .wall header a, .wall .legend, .wall #coverage { display:none }
+.wall header { display:flex; border:0; padding:3vh 3vw 0; gap:1vw }
+.wall .logo { display:block; width:clamp(22px,3.6vw,7vh) }
+.wall h1 { font-size:clamp(16px,min(2.6vw,4.4vh),60px); line-height:1.35; letter-spacing:-.035em }
+.wall #wall-actions { display:flex; margin-left:auto; gap:.6em }
+.wall #wall-actions button {
+  font-size:clamp(12px,1.3vw,24px); color:var(--sub); padding:.38em .68em;
+  background:transparent; border-color:var(--grid)
+}
+.wall #wall-actions button:hover { color:var(--ocean); border-color:currentColor }
+.wall:fullscreen #expand { display:none }
+@media (display-mode:fullscreen) {
+  .wall #expand { display:none }
+}
+.wall .dashboard main { min-height:0; padding:0 3vw 3vh; font-weight:500 }
+.wall #summary {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  margin:3vh 0 1.5vh 5%; font-size:clamp(13px,min(1.95vw,3.5vh),54px); color:var(--sub)
+}
+.wall #summary > div > div { font-size:1.25em; white-space:nowrap }
+.wall #summary strong {
+  color:var(--ink); font-size:clamp(26px,min(5.9vw,10.3vh),170px);
+  font-weight:640; line-height:1.32; letter-spacing:-.05em
+}
+.wall #summary #current { color:var(--ocean) }
+.wall #summary #peak { color:var(--peak) }
+.wall #summary small { display:block; font-size:.8em; min-height:1.4em }
+.wall #average-title { overflow-wrap:anywhere }
+.wall #average-title::before, .wall #peak-title::before, .wall #wall-key span::before {
+  content:""; display:inline-block; vertical-align:.22em; width:1.25em; margin-right:.5em
+}
+.wall #average-title::before { border-top:.1em dashed var(--ink) }
+.wall #peak-title::before { width:.6em; height:.6em; vertical-align:.06em; background:var(--peak); border-radius:50% }
+.wall #plot { margin:0; min-height:0 }
+.wall canvas { cursor:default }
+.wall footer { padding-top:2vh; justify-content:center; border:0 }
+.wall #wall-key {
+  display:flex; flex-wrap:wrap; gap:.35em 3vw; justify-content:center;
+  font-size:clamp(12px,min(1.8vw,3vh),50px); font-weight:600
+}
+.wall #wall-key span:first-child::before {
+  height:.65em; vertical-align:baseline; border-top:.13em solid var(--ocean); background:#8bc4da
+}
+.wall #wall-key span:nth-child(2)::before { border-top:.15em solid var(--peak) }
+.wall #partial-key::before { height:.7em; vertical-align:baseline; background:#d6dfe8 }
+@media (max-width:640px) {
+  .wall .logo { display:none }
+  .wall header { flex-wrap:wrap; row-gap:4px }
+  .wall #summary { margin-left:0; font-size:clamp(11px,2.85vw,16px) }
+  .wall #summary small { font-size:clamp(11px,2.5vw,14px) }
+  .wall #summary strong { font-size:6vw }
+  .wall #summary > div > div { font-size:1em }
+  .wall #average-title::before, .wall #peak-title::before { display:none }
+}

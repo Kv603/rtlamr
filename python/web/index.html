@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Makerspace Current Power Use</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/chart.js" defer></script>
+  <script type="module" src="/chart.js" blocking="render"></script>
 </head>
 <body class="dashboard">
   <header>
     <svg class="logo" viewBox="0 0 48 32" aria-hidden="true"><path d="M2 17H12L18 4L26 29L33 10L37 17H46"/></svg>
-    <h1>Makerspace Current Power Use</h1>
+    <h1 id="heading">Makerspace Current Power Use</h1>
     <a href="/stats.html">Diagnostics <span aria-hidden="true">↗</span></a>
+    <div id="wall-actions">
+      <button id="expand" type="button">Full Screen</button>
+      <button id="dashboard" type="button">Dashboard</button>
+    </div>
   </header>
   <main>
     <section class="toolbar">
@@ -37,6 +41,24 @@
           </select>
           <label hidden id="custom"><input type="number" id="minutes" min="1" max="999999999999999" aria-label="Duration in minutes"> min <button>Apply</button></label>
         </form>
+        <button id="wall" type="button">Full Screen</button>
+      </div>
+    </section>
+    <section id="summary" aria-label="Power summary">
+      <div>
+        Current power
+        <div><strong id="current">—</strong> kW</div>
+        <small id="freshness" role="status">Connecting</small>
+      </div>
+      <div>
+        <span id="average-title">Average</span>
+        <div><strong id="average">—</strong> kW</div>
+        <small id="average-coverage"></small>
+      </div>
+      <div>
+        <span id="peak-title">Observed peak</span>
+        <div><strong id="peak">—</strong> kW</div>
+        <small id="peak-coverage"></small>
       </div>
     </section>
     <div id="plot">
@@ -49,6 +71,10 @@
         <span id="backfill">IDM recovery</span><span id="blank">No data</span>
       </div>
       <div id="coverage"></div>
+      <div id="wall-key">
+        <span>5-minute average</span><span>Short peaks</span>
+        <span id="partial-key" hidden>Missing readings</span>
+      </div>
     </footer>
   </main>
 </body>

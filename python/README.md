@@ -88,6 +88,25 @@ Use `listen` and `port` for native service binding or the host mapping above. Th
 
 The graph updates every five seconds using local data. It shows browser-local time and the latest live reading with its age. Hover, tap or use the arrow keys to inspect values. The default is [live detail for six hours](http://127.0.0.1:8080/?view=live&duration=360). Other examples include [30 minutes](http://127.0.0.1:8080/?view=live&duration=30), [daily averages at five-minute resolution](http://127.0.0.1:8080/?view=average&duration=1440) and [three-day overlay](http://127.0.0.1:8080/?view=overlay&duration=4320). Use Custom for any positive whole number of minutes. Invalid settings fall back independently. The window is clipped to retained history.
 
+### Full-screen wall display
+
+Select **Full Screen** on the graph to keep the selected time range and open the wall display. Escape leaves browser full screen. **Dashboard** restores the previous view and range. Existing dashboard URLs still work.
+
+For a Raspberry Pi already running Chromium in kiosk mode, point the browser directly at the monitor's address with `/?display=wall` appended. Use the monitor's reachable hostname in place of `127.0.0.1` if it runs on a different machine.
+
+| Bookmark | Range |
+| --- | --- |
+| [Wall display](http://127.0.0.1:8080/?display=wall) | Last six hours |
+| [Short display](http://127.0.0.1:8080/?display=wall&duration=60) | Last hour |
+| [Day display](http://127.0.0.1:8080/?display=wall&duration=1440) | Last 24 hours |
+
+The wall layout fills the available window on load and refresh without scrolling. Chromium's kiosk settings handle the browser controls. In a regular tab, use **Full Screen** to hide them.
+
+- **Current power** is the latest SCM+ pair. A dash and a status message replace the value when the reading is stale or unavailable.
+- **Average** is the dashed line. It weights each five-minute average by the time it covers inside the window, including measured zeroes and recovered history. The blue area shows the trend of those averages. Missing time and unfinished intervals contribute no weight.
+- **Observed peak** is the highest short SCM+ reading in the window. Each reading averages the time between two reports, so a shorter surge can go undetected. The orange curve follows the highest readings in each meter interval. A single reading spanning two intervals appears once if it is the highest in both.
+- **Coverage** appears beneath a figure when history is short or readings are missing. Shading marks gaps in live readings. An IDM recovery can restore the blue area while the orange line stays broken. Smoothing affects the curves only. The figures and labeled peaks use the original readings.
+
 ## Measurement and recovery
 
 - SCM+ pairs keep the counter with the reader's timestamp. The service records arrival separately. Energy is the count change times Wh per count divided by 1,000. Mean kW is kWh times 3,600 divided by elapsed seconds. Five-minute mean kW is kWh times 12. The example assumes one Wh per count for each message type.

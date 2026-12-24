@@ -13,7 +13,7 @@ from .publish import batch_size, pending
 
 STATIC = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": "index.html", "/stats.html": "stats.html", "/style.css": "style.css",
-         "/chart.js": "chart.js", "/stats.js": "stats.js"}
+         "/chart.js": "chart.js", "/wall.js": "wall.js", "/stats.js": "stats.js"}
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 
 
@@ -51,7 +51,9 @@ def graph(m, now, query):
         rows = m.sql("""SELECT end,kwh,kw,state,recovered FROM intervals
                        WHERE end>? AND end<=? ORDER BY end""", (begin, now)).fetchall()
         status = m.status(now)
-        expected = max(0, (m.floor(now) - m.floor(begin)) // STEP)
+        # Keep the wall graph aligned even when no averages are available yet.
+        interval_end = m.floor(now)
+        expected = max(0, (interval_end - m.floor(begin)) // STEP)
     averages = [[max(begin, r["end"] - STEP), r["end"], r["kw"],
                  "idm" if r["recovered"] else r["state"]] for r in rows if r["kw"] is not None]
     if view == "live":
@@ -72,6 +74,7 @@ def graph(m, now, query):
     missing = list(complement(begin, now, sorted(live + averages)))
     return dict(view=view, minutes=minutes, begin=begin, now=now, latest=status,
                 live=live, averages=averages, missing=missing,
+                interval_end=interval_end,
                 completed=sum(r["kw"] is not None for r in rows), expected=expected)
 
 

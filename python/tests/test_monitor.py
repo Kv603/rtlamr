@@ -237,6 +237,23 @@ class Meter(Case):
 
 
 class Dashboard(Case):
+    def test_wall_assets_and_meter_boundary_without_averages(self):
+        self.cfg.update(database=":memory:", interval_offset=243)
+        self.restart()
+        self.steady(pairs=2, start=T+230)
+        root = self.web()
+        with urlopen(root + "/?display=wall") as response:
+            self.assertIn(b"Full Screen", response.read())
+            self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
+        with urlopen(root + "/wall.js") as response:
+            self.assertEqual(response.headers.get_content_type(), "text/javascript")
+        with urlopen(root + "/api/graph?view=overlay&duration=1") as response:
+            data = json.load(response)
+        self.assertEqual(data["interval_end"], T+243)
+        self.assertEqual(len(data["live"]), 2)
+        self.assertEqual(data["averages"], [])
+        self.assertEqual(self.capture.received, [])
+
     def test_13_local_default(self):
         self.feed(idm(T,[1]*47),T)
         self.feed(idm(T+25*300,[1]*47,0,25),T+25*300)

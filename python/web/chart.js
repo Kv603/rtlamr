@@ -1,4 +1,4 @@
-"use strict";
+import {drawWall, summarize, windowName} from "./wall.js";
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
@@ -7,6 +7,7 @@ const kw = n => n == null ? "—" : n > 0 && n < .01 ? "<0.01" : n.toFixed(2);
 const date = t => new Date(t * 1000);
 const stamp = t => date(t).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", second:"2-digit"});
 let data, cursor, request, timer, geometry;
+let wall = false, summary;
 function age(seconds) {
   if (seconds < 60) return Math.floor(seconds) + " s";
   if (seconds < 3600) return Math.floor(seconds / 60) + " min";
@@ -19,6 +20,10 @@ function render() {
   canvas.width = W * scale;
   canvas.height = H * scale;
   ctx.scale(scale, scale);
+  if (wall) {
+    drawWall(ctx, W, H, data, summary);
+    return;
+  }
   const left = 48, right = W-12, top = 26, bottom = H-42;
   geometry = {left, right};
   const span = Math.max(now-begin, .001);
@@ -99,8 +104,28 @@ function render() {
     tip.style.top = top+"px";
   }
 }
+function showCurrent(latest, disconnected = false) {
+  const current = !disconnected && latest?.state === "current";
+  $("current").textContent = kw(current ? latest.kw : null);
+  $("freshness").textContent = disconnected ? "Disconnected · Reconnecting…" :
+    latest.state === "waiting" ? "Waiting for readings" :
+    latest.state === "baseline" ? "Waiting for next reading" :
+    (current ? "Updated " : "Stale · ") + age(latest.age) + " ago";
+}
 function update() {
   const {latest, minutes, view, begin, now, completed, expected} = data;
+  if (wall) {
+    summary = summarize(data);
+    showCurrent(latest);
+    $("average-title").textContent = windowName(minutes) + " average";
+    $("average").textContent = kw(summary.average);
+    $("peak").textContent = kw(summary.peak);
+    $("average-coverage").textContent = summary.averageNote;
+    $("peak-coverage").textContent = summary.peakNote;
+    $("partial-key").hidden = !summary.gaps.length;
+    render();
+    return;
+  }
   const states = {waiting:"Waiting", baseline:"Baseline", current:"Current", stale:"Stale"};
   $("value").textContent = kw(latest.kw);
   $("state").textContent = states[latest.state];
@@ -128,20 +153,69 @@ function update() {
 async function refresh() {
   clearTimeout(timer);
   request?.abort();
-  request = new AbortController();
+  const pending = request = new AbortController();
+  const timeout = setTimeout(() => pending.abort(), 12000);
   try {
-    const result = await fetch("/api/graph"+location.search, {signal:request.signal});
+    // Keep the dashboard's original view in the URL, even while showing both series.
+    const query = new URLSearchParams(location.search);
+    if (wall) query.set("view", "overlay");
+    query.delete("display");
+    const result = await fetch("/api/graph?" + query, {signal:pending.signal});
     if (!result.ok) throw Error();
     data = await result.json();
     update();
   } catch (e) {
-    if (e.name === "AbortError") return;
+    if (pending !== request) return;
+    if (wall) showCurrent(null, true);
     $("state").textContent = "Disconnected";
     $("state").className = "";
     $("age").textContent = "Display paused · Reconnecting…";
+  } finally {
+    clearTimeout(timeout);
   }
   timer = setTimeout(refresh, 5000);
 }
+function syncLayout() {
+  const query = new URLSearchParams(location.search);
+  wall = query.get("display") === "wall";
+  document.documentElement.classList.toggle("wall", wall);
+  $("heading").textContent = wall ? "Makerspace power" : "Makerspace Current Power Use";
+  $("custom").hidden = $("tip").hidden = true;
+  canvas.tabIndex = wall ? -1 : 0;
+  canvas.setAttribute("aria-label", wall ? "Five-minute averages and observed peaks in kilowatts" :
+    "Power in kilowatts over time. Use left and right arrows to inspect readings.");
+  if (!wall && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  data = summary = geometry = cursor = null;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  refresh();
+}
+function expand() {
+  // The window-sized layout remains usable if the browser disallows full screen.
+  document.documentElement.requestFullscreen?.().catch(() => {});
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && wall && document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+});
+$("wall").onclick = () => {
+  const url = new URL(location.href);
+  url.searchParams.set("display", "wall");
+  history.pushState({fromDashboard:true}, "", url);
+  syncLayout();
+  expand();
+};
+$("expand").onclick = expand;
+$("dashboard").onclick = () => {
+  if (history.state?.fromDashboard) {
+    history.back();
+  } else {
+    const url = new URL(location.href);
+    url.searchParams.delete("display");
+    history.replaceState(null, "", url);
+    syncLayout();
+  }
+};
 function navigate(view, minutes) {
   history.pushState(null, "", "/?" + new URLSearchParams({view, duration:minutes}));
   $("custom").hidden = true;
@@ -161,9 +235,10 @@ $("range").onsubmit = e => {
   const minutes = Number($("minutes").value);
   if (minutes > 0) navigate(data?.view || "live", minutes);
 };
-canvas.onpointermove = canvas.onpointerdown = e => { cursor=e.offsetX; render(); };
-canvas.onpointerleave = canvas.onblur = () => { cursor=null; render(); };
+canvas.onpointermove = canvas.onpointerdown = e => { if (!wall) { cursor=e.offsetX; render(); } };
+canvas.onpointerleave = canvas.onblur = () => { if (!wall) { cursor=null; render(); } };
 canvas.onkeydown = e => {
+  if (wall) return;
   if (e.key === "Escape") canvas.onblur();
   if (!geometry || !["ArrowLeft","ArrowRight"].includes(e.key)) return;
   e.preventDefault();
@@ -171,6 +246,6 @@ canvas.onkeydown = e => {
   cursor = Math.max(left, Math.min(right,(cursor ?? right)+(e.key==="ArrowLeft"?-1:1)*(right-left)/200));
   render();
 };
-window.onpopstate = () => { $("custom").hidden=true; refresh(); };
+window.onpopstate = syncLayout;
 new ResizeObserver(render).observe(canvas);
-refresh();
+syncLayout();

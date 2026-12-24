@@ -4,7 +4,7 @@ Run from `rtlamr/python`. Keep production data, USB and accounts separate. Use a
 
 ## Offline cases
 
-The Windows run with Python 3.14.6 passed all 45 tests, with no skips. This includes two checks of discovery mode, one using the compiled reader with synthetic samples. The browser check also covered a 390 × 844 display and a custom 47-minute overlay bookmark.
+The Windows run with Python 3.14 passed all 46 tests, with no skips. This includes two checks of discovery mode, one using the compiled reader with synthetic samples. The browser check also covered a 390 × 844 display and a custom 47-minute overlay bookmark.
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -24,6 +24,22 @@ On Windows use `py -3 -m unittest discover -s tests -v`. The tests use temporary
 | Compiled reader | Synthetic Manchester I/Q for two IDs, SCM+ and IDM, plus a separate silent stream | Passed. The local Windows Go binary filtered the other meter, emitted both real JSON formats, restored 47 windows and restarted on silence. No RF was transmitted. |
 
 Retain the verbose test output with the revision and date when repeating this suite. An earlier test queued five minutes before polling a live topic, which correctly discarded stale values. Case 24 now polls on arrival as the live worker does.
+
+## Wall display
+
+Run `node --test tests/wall.test.mjs` from `python` for the chart calculations. All eight tests passed using Node 24. The monitor itself needs no Node installation.
+
+The following checks used headless Chromium-based Edge on Windows, the six-hour synthetic replay and simulated browser responses. Replay used a loopback server and in-memory storage with publishing off.
+
+| Check | Observed |
+| --- | --- |
+| Open `/?display=wall` and resize | The summary, plot and legend fit at 1280 × 720, 1920 × 1080 and 1024 × 550. No scrolling or clipping. |
+| Select Full Screen from a 47-minute average view | Escape left the wall layout in place. Dashboard restored the exact URL and range. Back, forward and reload preserved the expected views. |
+| Compare zero, recovery and outage | A measured zero reached the baseline. Only the average continued through recovery. Both curves broke for an outage. |
+| Simulate stale data and a failed refresh | Current power cleared. Historical figures remained visible and the next successful poll restored the current value. |
+| Simulate 72 hours of data | The 500 kW test peak survived smoothing and the full coverage notes stayed hidden. |
+
+Physical Raspberry Pi verification remains pending. Load the direct URL in the existing Chromium kiosk, then reload it. Check the first display, automatic refresh, readability at viewing distance and absence of scrollbars with the kiosk's actual resolution and zoom.
 
 ## Compose and platform checks
 
