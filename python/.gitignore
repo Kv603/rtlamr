@@ -1,0 +1,9 @@
+__pycache__/
+*.sqlite3*
+*.db*
+.env
+config/secrets.toml
+config/site.toml
+data/
+.venv/
+bin/

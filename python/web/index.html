@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Makerspace Current Power Use</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/chart.js" defer></script>
+</head>
+<body class="dashboard">
+  <header>
+    <svg class="logo" viewBox="0 0 48 32" aria-hidden="true"><path d="M2 17H12L18 4L26 29L33 10L37 17H46"/></svg>
+    <h1>Makerspace Current Power Use</h1>
+    <a href="/stats.html">Diagnostics <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="toolbar">
+      <div>
+        <div class="reading"><strong id="value">—</strong> <b>kW</b><span id="state" role="status">Connecting</span></div>
+        <div id="age">Waiting for the first reading</div>
+      </div>
+      <div class="controls">
+        <nav aria-label="Graph view">
+          <button data-view="live" aria-pressed="true">Live detail</button>
+          <button data-view="average">5-minute average</button>
+          <button data-view="overlay">Overlay</button>
+        </nav>
+        <form id="range">
+          <select aria-label="Time window" id="duration">
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="360" selected>6 hours</option>
+            <option value="720">12 hours</option>
+            <option value="1440">24 hours</option>
+            <option value="4320">3 days</option>
+            <option value="custom">Custom…</option>
+          </select>
+          <label hidden id="custom"><input type="number" id="minutes" min="1" max="999999999999999" aria-label="Duration in minutes"> min <button>Apply</button></label>
+        </form>
+      </div>
+    </section>
+    <div id="plot">
+      <canvas tabindex="0" aria-label="Power in kilowatts over time. Use left and right arrows to inspect readings."></canvas>
+      <output id="tip" hidden></output>
+    </div>
+    <footer>
+      <div class="legend">
+        <span id="detail">Live SCM+</span><span id="mean">5-minute average</span>
+        <span id="backfill">IDM recovery</span><span id="blank">No data</span>
+      </div>
+      <div id="coverage"></div>
+    </footer>
+  </main>
+</body>
+</html>

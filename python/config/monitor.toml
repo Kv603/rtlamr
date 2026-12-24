@@ -1,0 +1,53 @@
+# Example site settings. For local overrides copy this file to site.toml.
+meter_id = 12345678
+wh_per_count = 1.0
+idm_wh_per_count = 1.0
+# UTC seconds past a five-minute boundary. Match to Time - TransmitTimeOffset / 16.
+interval_offset = 0
+alignment_tolerance = 15
+max_kw = 500
+retention_days = 3
+database = "data/amr.sqlite3"
+listen = "127.0.0.1"
+port = 8080
+# Empty allows the same clients as the graph. Example ["127.0.0.1/32","192.168.1.0/24"]
+diagnostics_networks = []
+
+reader = "rtlamr"
+server = "127.0.0.1:1234"
+startup_seconds = 20
+initial_timeout = 240
+timeout_multiplier = 3
+silence_limit = 3
+retry_max_seconds = 60
+duplicate_seconds = 1
+max_delay_seconds = 30
+
+confirmation_seconds = 900
+network_timeout = 8
+
+[mqtt]
+enabled = false
+host = "localhost"
+port = 1883
+tls = false
+
+[influx]
+# Uses the broker settings above independently of the primary topics.
+enabled = false
+spacing = 300
+batch = false
+replace = false
+
+[iotplotter]
+enabled = false
+feed = ""
+spacing = 300
+# "auto" sends one interval as CSV and historical batches as JSON.
+# Also available: "json", "csv" for verified CSV batches, "single" for latest CSV.
+mode = "auto"
+
+[thingspeak]
+enabled = false
+channel = ""
+spacing = 300
