@@ -237,6 +237,21 @@ class Meter(Case):
 
 
 class Dashboard(Case):
+    def test_city_uses_existing_overlay_and_local_assets(self):
+        self.steady(pairs=125)
+        root = self.web()
+        with urlopen(root + "/?display=city") as response:
+            self.assertIn(b"Printed City", response.read())
+        for path in ("/city.js", "/skyline.js"):
+            with urlopen(root + path) as response:
+                self.assertEqual(response.headers.get_content_type(), "text/javascript")
+        with urlopen(root + "/api/graph?view=overlay&duration=65") as response:
+            data = json.load(response)
+        self.assertEqual(data["interval_end"], T+3600)
+        self.assertEqual(len(data["averages"]), 12)
+        self.assertEqual(data["live"][-1][1], T+3750)
+        self.assertEqual(self.capture.received, [])
+
     def test_wall_assets_and_meter_boundary_without_averages(self):
         self.cfg.update(database=":memory:", interval_offset=243)
         self.restart()

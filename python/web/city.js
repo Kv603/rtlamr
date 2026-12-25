@@ -1,0 +1,177 @@
+import {createSkyline, localTime} from "./skyline.js";
+
+const STEP = 300;
+const LOTS = 12;
+const FRAME_MS = 1000 / 30;
+
+// Hourly centres in the 960 × 540 artwork. Keep the early arc low to clear
+// the larger power readout, including the variation between launches.
+const ARC = [
+  [154,266], [202,262], [250,258], [302,254], [354,232], [395,185],
+  [430,146], [493,185], [560,218], [625,235], [690,246], [755,252]
+];
+
+// The browser clock chooses the artwork. Only server time chooses the lots.
+export function launchSky(hour, variation = Math.random()) {
+  const lunar = hour < 6 || hour >= 18;
+  const position = (hour + 6) % 12;
+  const [x, y] = ARC[position];
+  return {lunar, position, x:x + 18 * (variation - .5), y};
+}
+
+// Rebuild from the complete response. A poll or IDM correction never adds to a
+// previous total. A pair that crosses a boundary contributes to both windows.
+function measured(live, start, end) {
+  let peak = null, kwh = 0;
+  for (const [a, b, kw] of live) {
+    const seconds = Math.min(b, end) - Math.max(a, start);
+    if (seconds <= 0) continue;
+    peak = Math.max(peak ?? 0, kw);
+    kwh += kw * seconds / 3600;
+  }
+  return {peak, kwh:peak === null ? null : kwh};
+}
+
+export function cityFrame(data, elapsed = 0) {
+  const {interval_end, now, live, averages} = data;
+  const end = interval_end + STEP * Math.floor((now - interval_end + elapsed) / STEP);
+  const lots = Array.from({length:LOTS}, (_, i) => {
+    const stop = end - (LOTS - 1 - i) * STEP;
+    const row = averages.find(r => r[1] === stop);
+    const average = row?.[2] ?? null;
+    const {peak} = measured(live, stop - STEP, stop);
+    // A corrected average can exceed every observed short reading.
+    const lamp = average !== null && peak !== null && peak + 1e-9 >= average ? peak : null;
+    return {average, peak:lamp, recovered:row?.[3] === "idm"};
+  });
+  const {kwh, peak} = measured(live, end, now);
+  const height = (kwh ?? 0) * 12;
+  // Reserve headroom for growth even on the very first print with no history.
+  const maximum = Math.max(1, peak ?? 0, ...lots.map(lot => lot.peak ?? lot.average ?? 0));
+  return {end, lots, kwh, height, maximum};
+}
+
+const $ = id => document.getElementById(id);
+function label(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+
+function readouts(data, frame, offline, power) {
+  const latest = data?.latest;
+  const state = offline ? "Disconnected" : power !== null ? "Power now" :
+    latest?.state === "stale" ? "Stale reading" : "Waiting for data";
+  const kw = power === null ? "—" : power > 0 && power < .01 ? "<0.01" : power.toFixed(2);
+  label("city-state", state);
+  label("city-kw", kw);
+  $("city-kw").classList.toggle("long", kw.length > 4);
+  if (offline || latest?.state === "stale") {
+    const time = offline ? data?.now : latest.t;
+    label("city-label", time == null ? "Reconnecting" : offline ? "Last update" : "Last reading");
+    label("city-value", time == null ? "…" : localTime(time));
+  } else {
+    label("city-label", "Energy so far");
+    const value = frame?.kwh;
+    label("city-value", (value == null ? "—" : value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " kWh");
+  }
+}
+
+export function startCity(canvas) {
+  const art = createSkyline(canvas, $("printer"), launchSky(new Date().getHours()));
+  const root = document.documentElement;
+  let data, frame, received, boundaryTimer, controlsTimer, animation, nextDraw;
+  let offline = false, power = null, phase = 0, lastDraw = 0, growth;
+
+  function showControls() {
+    root.classList.add("controls-visible");
+    clearTimeout(controlsTimer);
+    controlsTimer = setTimeout(() => root.classList.remove("controls-visible"), 2500);
+  }
+
+  // Only the narrow printer layer changes between reports. Sweep continuously
+  // at the current speed, but only extrude material for newly measured energy.
+  function draw(now) {
+    const seconds = Math.max(0, now - lastDraw) / 1000;
+    lastDraw = now;
+    if (power > 0) phase = (phase + seconds * Math.min(7, power * .58)) % (2 * Math.PI);
+    let height = frame?.height ?? 0;
+    if (growth) {
+      const t = Math.min(1, Math.max(0, (now - growth.start) / 800));
+      height = growth.from + (height - growth.from) * t * t * (3 - 2 * t);
+      if (t === 1) growth = null;
+    }
+    art.print(height, phase, power, growth ? (now - growth.start) / 1000 : null);
+  }
+
+  function animate(now) {
+    // Keep a steady cadence despite fractional refresh periods. Skip frames
+    // missed during a pause.
+    if (now >= nextDraw - 1) {
+      draw(now);
+      nextDraw = Math.max(nextDraw + FRAME_MS, now + FRAME_MS/2);
+    }
+    animation = requestAnimationFrame(animate);
+  }
+
+  function redraw() {
+    readouts(data, frame, offline, power);
+    art.paint(frame, power > 0);
+    draw(performance.now());
+  }
+
+  function sync() {
+    clearTimeout(boundaryTimer);
+    cancelAnimationFrame(animation);
+    const now = performance.now();
+    const elapsed = (now - received) / 1000;
+    const next = data && cityFrame(data, elapsed);
+    const latest = data?.latest;
+    power = !offline && latest?.state === "current" ? latest.kw : null;
+    const sameLot = frame && frame.end === next.end;
+    if (power > 0 && frame && latest.t > frame.report &&
+        next.height > (sameLot ? frame.height : 0)) {
+      growth = {start:now, from:sameLot ? frame.height : 0};
+    } else if (!sameLot || !power || next.height !== frame.height) {
+      growth = null;
+    }
+    frame = next;
+    if (frame) {
+      frame.report = latest.t;
+      // Recalculate after a delayed timer or suspended tab, even without HTTP.
+      const remaining = frame.end + STEP - data.now - elapsed;
+      boundaryTimer = setTimeout(sync, Math.ceil(remaining * 1000));
+    }
+    lastDraw = now;
+    nextDraw = now + FRAME_MS;
+    redraw();
+    if (power > 0) animation = requestAnimationFrame(animate);
+  }
+
+  function resize() {
+    if (art.resize()) redraw();
+  }
+
+  document.addEventListener("pointermove", showControls);
+  document.addEventListener("pointerdown", showControls);
+  resize();
+  return {
+    resize,
+    update(response) {
+      data = response;
+      received = performance.now();
+      offline = false;
+      sync();
+    },
+    disconnect() {
+      offline = true;
+      sync();
+    },
+    stop() {
+      clearTimeout(boundaryTimer);
+      cancelAnimationFrame(animation);
+      clearTimeout(controlsTimer);
+      document.removeEventListener("pointermove", showControls);
+      document.removeEventListener("pointerdown", showControls);
+      root.classList.remove("controls-visible");
+    }
+  };
+}

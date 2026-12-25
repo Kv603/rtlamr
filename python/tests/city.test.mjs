@@ -1,0 +1,104 @@
+// Run with node --test tests/city.test.mjs. No browser or network required.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {cityFrame, launchSky} from "../web/city.js";
+
+const sample = {
+  now:4143+120, interval_end:4143, live:[], averages:[]
+};
+const close = (actual, expected) => assert.ok(Math.abs(actual-expected) < 1e-9, String(actual));
+
+test("twelve lots end on the meter's phase, excluding earlier history", () => {
+  const frame = cityFrame({...sample, now:4442.99,
+    averages:[[243,543,50],[543,843,4],[3843,4143,2]],
+    live:[[243,543,92],[543,549,6],[4143,4203,6]]});
+  assert.equal(frame.end, 4143);
+  assert.equal(frame.lots.length, 12);
+  assert.equal(frame.lots[0].average, 4);
+  assert.equal(frame.lots.at(-1).average, 2);
+  assert.equal(frame.lots.at(-1).peak, null);
+  assert.equal(frame.maximum, 6);
+  close(frame.kwh, .10);
+});
+
+test("a short report straddling a 243 s offset contributes to both windows", () => {
+  const live = [[4113,4173,6]];
+  const first = cityFrame({...sample, now:4142.999, interval_end:3843, live});
+  const second = cityFrame({...sample, live, averages:[[3843,4143,.6]]});
+  close(first.kwh, 6*29.999/3600);
+  close(second.kwh, .05);
+  assert.equal(second.lots.at(-1).peak, 6);
+  const closed = cityFrame({...sample, now:4443, interval_end:4443, live,
+    averages:[[3843,4143,.6],[4143,4443,.6]]});
+  assert.deepEqual(closed.lots.slice(-2).map(lot => lot.peak), [6,6]);
+});
+
+test("a slower print preserves energy and repeated responses do not add floors", () => {
+  const live = [[0,180,7.2],[180,240,3],[240,300,3]];
+  const draw = now => cityFrame({...sample, now, interval_end:0, live});
+  close(draw(180).kwh, .36);
+  close(draw(240).kwh, .41);
+  assert.equal(draw(240).maximum, 7.2);
+  close(draw(240).height, 4.92);
+  assert.deepEqual(draw(240), draw(240));
+  close(draw(299.999).kwh, .46-3*.001/3600);
+  const closed = cityFrame({...sample, now:300, interval_end:300, live, averages:[[0,300,5.52]]});
+  assert.equal(closed.lots.at(-1).average, 5.52);
+  close(closed.lots.at(-1).average / 12, .46);
+  assert.equal(closed.lots.at(-1).peak, 7.2);
+  assert.equal(closed.kwh, null);
+});
+
+test("zero, missing, recovery and corrections stay distinct, even with partial peaks", () => {
+  const data = {...sample, averages:[[2943,3243,0],[3543,3843,4.8,"idm"],[3843,4143,8,"confirmed"]],
+    live:[[2943,3243,0],[3243,3300,10],[3843,4143,6],[4143,4203,0]]};
+  const before = cityFrame(data);
+  assert.equal(before.kwh, 0);
+  assert.deepEqual(before.lots.slice(-4), [
+    {average:0, peak:0, recovered:false},
+    {average:null, peak:null, recovered:false},
+    {average:4.8, peak:null, recovered:true},
+    {average:8, peak:null, recovered:false}
+  ]);
+  const after = cityFrame({...data, averages:[...data.averages, [3243,3543,5,"idm"]]});
+  assert.deepEqual(after.lots.at(-3), {average:5, peak:10, recovered:true});
+  assert.deepEqual(after.lots.slice(-2), before.lots.slice(-2));
+  assert.equal(after.maximum, 10);
+});
+
+test("advance from server time across late timers and refresh after an outage", () => {
+  const averages = Array.from({length:12}, (_, i) => [543+i*300,843+i*300,i+1]);
+  const data = {...sample, averages, live:[[4143,4263,6]]};
+  assert.equal(cityFrame(data, 179.99).end, 4143);
+  assert.equal(cityFrame(data, 180).end, 4443);
+  const offline = cityFrame(data, 900);
+  assert.equal(offline.end, 5043);
+  assert.equal(offline.kwh, null);
+  assert.deepEqual(offline.lots.map(lot => lot.average), [4,5,6,7,8,9,10,11,12,null,null,null]);
+  assert.ok(cityFrame(data, 7200).lots.every(lot => lot.average === null));
+  const fresh = cityFrame({...data, now:5163, interval_end:5043,
+    averages:[...averages,[4143,4443,5],[4443,4743,4],[4743,5043,3]]});
+  assert.deepEqual(fresh.lots.slice(-3).map(lot => lot.average), [5,4,3]);
+});
+
+test("daylight starts at 06:00 local and the moon starts at 18:00", () => {
+  const sky = h => launchSky(h, .5);
+  assert.deepEqual([5,6,17,18].map(h => sky(h).lunar), [true,false,false,true]);
+  for (const start of [6,18]) {
+    const arc = Array.from({length:12}, (_, i) => sky((i+start)%24));
+    assert.equal(arc[6].y, Math.min(...arc.map(d => d.y)));
+    assert.ok(arc.every((d, i) => !i || d.x > arc[i-1].x));
+    assert.notEqual(launchSky(start, 0).x, launchSky(start, 1).x);
+  }
+});
+
+test("even the outermost launch positions clear the readouts", () => {
+  for (let hour = 0; hour < 24; hour++) {
+    for (const variation of [0,1]) {
+      const {x,y} = launchSky(hour, variation);
+      // Distance from the disc centre to the near corner or edge of each label.
+      assert.ok(Math.hypot(Math.max(0, x-270), y-140) > 109);
+      assert.ok(Math.hypot(Math.max(0, 585-x), y-100) > 109);
+    }
+  }
+});
