@@ -41,6 +41,23 @@ The following checks used headless Chromium-based Edge on Windows, the six-hour 
 
 Physical Raspberry Pi verification remains pending. Load the direct URL in the existing Chromium kiosk, then reload it. Check the first display, automatic refresh, readability at viewing distance and absence of scrollbars with the kiosk's actual resolution and zoom.
 
+## Printed City
+
+Run `python3 -m unittest discover -s tests` and `node --test tests/city.test.mjs tests/wall.test.mjs` from `python`. The city tests cover meter boundaries, overlapping readings, gaps, recovered values, replayed responses, clock advancement and all 24 launch hours.
+
+Desktop checks used Chromium-based Edge on Windows, an in-memory Python replay on loopback with publishing disabled, and timed synthetic graph responses.
+
+| Check | Observed |
+| --- | --- |
+| Load `/?display=city` at 1920 × 1080 and 1280 × 720 | The view filled the window without scrollbars. The printer layer updated about 30 times per second in a short 1080p desktop sample. |
+| Open from a 47-minute overlay | The city requested a 65-minute overlay to cover the last 12 completed intervals and current print. Dashboard and Back restored the original range. Re-entry left one refresh loop. Denied full screen kept the city usable. |
+| Vary the local launch hour | The day and night choices changed at 06:00 and 18:00. A 17:59 launch kept its sun through an outage past 18:00. Reloading selected the moon. |
+| Supply zero, a gap and a late average | The zero platform and missing barrier were distinct. A recovered 4.8 kW average replaced the barrier with a striped tower without a peak. |
+| Repeat a report, lower power, then simulate stale data | The repeated response left energy unchanged. After three minutes at 7.2 kW and another minute at 3 kW the print rose from 0.360 to 0.410 kWh. Stale data cleared power and stopped the nozzle. |
+| Disconnect for 15 minutes with a 243-second meter offset | Exactly three new barriers appeared. Reconnection restored the hour, including the 5.52 kW average and 7.2 kW peak for a 0.460 kWh print. |
+
+Physical Raspberry Pi 4 verification remains pending. At the kiosk's normal 1920 × 1080 zoom and viewing distance, check label contrast, CPU use and the 30 fps target through a five-minute rollover and a reconnect.
+
 ## Compose and platform checks
 
 ```sh

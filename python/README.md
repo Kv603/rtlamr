@@ -107,6 +107,19 @@ The wall layout fills the available window on load and refresh without scrolling
 - **Observed peak** is the highest short SCM+ reading in the window. Each reading averages the time between two reports, so a shorter surge can go undetected. The orange curve follows the highest readings in each meter interval. A single reading spanning two intervals appears once if it is the highest in both.
 - **Coverage** appears beneath a figure when history is short or readings are missing. Shading marks gaps in live readings. An IDM recovery can restore the blue area while the orange line stays broken. Smoothing affects the curves only. The figures and labeled peaks use the original readings.
 
+### Printed City
+
+Select **Printed City** beside **Full Screen**, or point the Chromium kiosk at [http://127.0.0.1:8080/?display=city](http://127.0.0.1:8080/?display=city). Replace `127.0.0.1` with the monitor's hostname when the Pi runs only the browser. The city fills the window even when browser full screen is unavailable. Move the pointer, tap, or use Tab to reveal the controls. **Dashboard** or browser Back returns to the previous graph and range.
+
+Read the skyline from left to right. The 12 finished lots cover the last hour, regardless of the dashboard range. The rightmost lot is the current five-minute print.
+
+- Each roof shows average kW. A gold light marks the highest observed short reading in that interval. Roofs, lights and the active print share a scale that adjusts to demand.
+- The mint tower grows with measured energy. The nozzle sweeps faster at higher power, but only new energy adds floors. **Energy so far** shows kWh recorded in the open interval. A dash means no measurement is available yet.
+- A platform marked **0** means measured zero. A barrier means the average is missing. A striped blue building shows a recovered average. A recovered average alone cannot establish a peak.
+- A stale reading or lost connection clears current power and parks the nozzle. After the first successful refresh, the skyline keeps advancing on the meter's five-minute schedule even during an outage. Reconnection fills in available history.
+
+The kiosk's local hour at launch sets the sky. The sun appears from 06:00 through 17:59 and the lunar landscape from 18:00 through 05:59. The position varies slightly between launches to distribute bright areas. Reload or reopen the city to select a new sky. A running session keeps its sky through clock changes and reconnections.
+
 ## Measurement and recovery
 
 - SCM+ pairs keep the counter with the reader's timestamp. The service records arrival separately. Energy is the count change times Wh per count divided by 1,000. Mean kW is kWh times 3,600 divided by elapsed seconds. Five-minute mean kW is kWh times 12. The example assumes one Wh per count for each message type.

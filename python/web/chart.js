@@ -1,4 +1,5 @@
 import {drawWall, summarize, windowName} from "./wall.js";
+import {startCity} from "./city.js";
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
@@ -7,13 +8,14 @@ const kw = n => n == null ? "—" : n > 0 && n < .01 ? "<0.01" : n.toFixed(2);
 const date = t => new Date(t * 1000);
 const stamp = t => date(t).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", second:"2-digit"});
 let data, cursor, request, timer, geometry;
-let wall = false, summary;
+let wall = false, city, summary;
 function age(seconds) {
   if (seconds < 60) return Math.floor(seconds) + " s";
   if (seconds < 3600) return Math.floor(seconds / 60) + " min";
   return Math.floor(seconds / 3600) + " h " + Math.floor(seconds % 3600 / 60) + " min";
 }
 function render() {
+  if (city) return city.resize();
   if (!data) return;
   const {live, averages, missing, begin, now, view} = data;
   const W = canvas.clientWidth, H = canvas.clientHeight, scale = devicePixelRatio || 1;
@@ -113,6 +115,7 @@ function showCurrent(latest, disconnected = false) {
     (current ? "Updated " : "Stale · ") + age(latest.age) + " ago";
 }
 function update() {
+  if (city) return city.update(data);
   const {latest, minutes, view, begin, now, completed, expected} = data;
   if (wall) {
     summary = summarize(data);
@@ -157,15 +160,18 @@ async function refresh() {
   const timeout = setTimeout(() => pending.abort(), 12000);
   try {
     // Keep the dashboard's original view in the URL, even while showing both series.
-    const query = new URLSearchParams(location.search);
+    const query = new URLSearchParams(city ? "view=overlay&duration=65" : location.search);
     if (wall) query.set("view", "overlay");
     query.delete("display");
     const result = await fetch("/api/graph?" + query, {signal:pending.signal});
     if (!result.ok) throw Error();
-    data = await result.json();
+    const response = await result.json();
+    if (pending !== request) return;
+    data = response;
     update();
   } catch (e) {
     if (pending !== request) return;
+    city?.disconnect();
     if (wall) showCurrent(null, true);
     $("state").textContent = "Disconnected";
     $("state").className = "";
@@ -176,17 +182,20 @@ async function refresh() {
   timer = setTimeout(refresh, 5000);
 }
 function syncLayout() {
-  const query = new URLSearchParams(location.search);
-  wall = query.get("display") === "wall";
+  city?.stop();
+  const display = new URLSearchParams(location.search).get("display");
+  wall = display === "wall";
   document.documentElement.classList.toggle("wall", wall);
+  document.documentElement.classList.toggle("city", display === "city");
   $("heading").textContent = wall ? "Makerspace power" : "Makerspace Current Power Use";
   $("custom").hidden = $("tip").hidden = true;
-  canvas.tabIndex = wall ? -1 : 0;
+  canvas.tabIndex = wall || display === "city" ? -1 : 0;
   canvas.setAttribute("aria-label", wall ? "Five-minute averages and observed peaks in kilowatts" :
     "Power in kilowatts over time. Use left and right arrows to inspect readings.");
-  if (!wall && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!wall && display !== "city" && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   data = summary = geometry = cursor = null;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  city = display === "city" ? startCity(canvas) : null;
   refresh();
 }
 function expand() {
@@ -194,17 +203,19 @@ function expand() {
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && wall && document.fullscreenElement) {
+  if (e.key === "Escape" && (wall || city) && document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
   }
 });
-$("wall").onclick = () => {
+function openDisplay(display) {
   const url = new URL(location.href);
-  url.searchParams.set("display", "wall");
+  url.searchParams.set("display", display);
   history.pushState({fromDashboard:true}, "", url);
   syncLayout();
   expand();
-};
+}
+$("wall").onclick = () => openDisplay("wall");
+$("city").onclick = () => openDisplay("city");
 $("expand").onclick = expand;
 $("dashboard").onclick = () => {
   if (history.state?.fromDashboard) {
@@ -235,10 +246,10 @@ $("range").onsubmit = e => {
   const minutes = Number($("minutes").value);
   if (minutes > 0) navigate(data?.view || "live", minutes);
 };
-canvas.onpointermove = canvas.onpointerdown = e => { if (!wall) { cursor=e.offsetX; render(); } };
-canvas.onpointerleave = canvas.onblur = () => { if (!wall) { cursor=null; render(); } };
+canvas.onpointermove = canvas.onpointerdown = e => { if (!wall && !city) { cursor=e.offsetX; render(); } };
+canvas.onpointerleave = canvas.onblur = () => { if (!wall && !city) { cursor=null; render(); } };
 canvas.onkeydown = e => {
-  if (wall) return;
+  if (wall || city) return;
   if (e.key === "Escape") canvas.onblur();
   if (!geometry || !["ArrowLeft","ArrowRight"].includes(e.key)) return;
   e.preventDefault();
