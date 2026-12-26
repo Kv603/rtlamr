@@ -118,6 +118,10 @@ Read the skyline from left to right. The 12 finished lots cover the last hour, r
 - A platform marked **0** means measured zero. A barrier means the average is missing. A striped blue building shows a recovered average. A recovered average alone cannot establish a peak.
 - A stale reading or lost connection clears current power and parks the nozzle. After the first successful refresh, the skyline keeps advancing on the meter's five-minute schedule even during an outage. Reconnection fills in available history.
 
+One random building in each group of three is a Manchester landmark. Look for City Hall Plaza, Brady Sullivan Tower, Brady Sullivan Plaza, the flag tower, the wide office building with an overhanging roof, and the clock tower. Each appears once in random order before the printer starts choosing between the two seen least recently.
+
+Only buildings with positive height count. A late reading that fills a gap takes the next turn. Each building keeps its design as it grows and moves into history. Reopening Printed City starts a new sequence.
+
 The kiosk's local hour at launch sets the sky. The sun appears from 06:00 through 17:59 and the lunar landscape from 18:00 through 05:59. The position varies slightly between launches to distribute bright areas. Reload or reopen the city to select a new sky. A running session keeps its sky through clock changes and reconnections.
 
 ### Marble Machine

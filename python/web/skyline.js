@@ -167,13 +167,152 @@ function barrier(g, x, y, scale = 1) {
   g.restore();
 }
 
-function tower(g, x, height, hue, striped, printing, seed) {
-  const top = STREET - height;
+// Manchester silhouettes use the same 59-pixel lot and roof height as the
+// generic tower. Coordinates below are relative to the front roof edge.
+export const LANDMARKS = {
+  cityHallPlaza({g, h, color, block, windows, printing}) {
+    block(4, 9, 39);
+    windows(6, 10, 35, 20, 5);
+    block(0, 29, 50);
+    // Copper ridge, projecting gable and stepped upper stories.
+    polygon(g, [[3,9],[10,-8],[42,-8],[52,1],[43,9]], "#51adad");
+    polygon(g, [[3,9],[10,-8],[34,-8],[23,9]], "#96ebce");
+    polygon(g, [[22,9],[34,-8],[46,9]], printing ? color : "#ffbb99");
+    line(g, 3,9, 45,9, color, 2);
+    if (!printing) rect(g, 0, 29, 50, h-29, "#f372654d");
+    rect(g, 2, 29, 18, (h-29)*.37, "#ffd2ad54");
+    rect(g, 26, 29, 12, h-29, "#ffd2ad40");
+    windows(3, 31, 45, h, 7);
+  },
+  bradySullivanTower({g, h, color, block, windows, printing, striped}) {
+    const base = h*.68;
+    const stone = gradient(g, 0, h, printing ? ["#aaffed","#288184"] : ["#e8edff","#8283aa"]);
+    // Paired window banks leave a solid white spine above the low wings.
+    block(10, 0, 31, base, stone);
+    rect(g, 20, 0, 11, base, "#ffffff7a");
+    if (striped) windows(12, 2, 27, base, 1);
+    else {
+      windows(11, 2, 9, base, 3, 8, "#18234e");
+      windows(31, 2, 9, base, 3, 8, "#18234e");
+    }
+    block(5, base-9, 40, base+3, stone);
+    block(0, base, 51, h, stone);
+    for (let a = 2; a < 50; a += 4) rect(g, a, base+3, 2, h-base-3, "#141b42");
+    rect(g, 22, base-10, 8, h-base+10, printing ? color : "#effaff");
+    rect(g, 24, h-9, 4, 9, "#252543");
+  },
+  bradySullivanPlaza({g, h, color, block, windows, printing}) {
+    block(0, 4, 49, h, "#090d2b");
+    // Dark curtain wall with five broad panes per floor and a deep fascia.
+    windows(1, 18, 47, h, 5, 11, printing ? "#176967" : "#344380");
+    polygon(g, [[11,18],[21,18],[42,h],[32,h]], "#86cbff22");
+    for (let y = h-10; y >= 18; y -= 11) {
+      line(g, 1,y, 48,y, color, 1.3);
+      line(g, 49,y, 57,y-8, color);
+    }
+    rect(g, 8, 8, 33, 1.6, "#ffdb96");
+    rect(g, 15, 12, 19, 1, "#c0d2ff");
+    for (const x of [40,45]) line(g, x,-8, x,0, "#d5cbf9");
+    for (const y of [-8,-5]) line(g, 40,y, 45,y, "#d5cbf9");
+  },
+  flagTower({g, h, color, block, windows}) {
+    block(10, 4, 26);
+    block(4, 17, 41);
+    windows(6, 19, 37, h, 9, 8);
+    line(g, 14,-8, 14,4, "#ffefcf", 1.4);
+    polygon(g, [[15,-8],[25,-5],[15,-1]], "#ff695f");
+    line(g, 15,-8, 25,-5, "#ffcdad");
+    rect(g, 4, 17, 41, 1, color);
+  },
+  wideOffice({g, h, color, block, windows}) {
+    block(4, 7, 43);
+    windows(7, 13, 39, h, 4, 13);
+    for (let x = 5; x < 48; x += 10) rect(g, x, 9, 1.5, h-9, "#d9bafa70");
+    block(0, 0, 51, 9, "#352763");
+    rect(g, 0, 6, 51, 2, color);
+    polygon(g, [[0,9],[51,9],[47,14],[4,14]], "#100f30");
+  },
+  clockTower({g, h, color, block, windows, scale}) {
+    const wings = Math.max(40, h*.52);
+    block(0, wings, 51);
+    windows(2, wings+2, 13, h, 2);
+    windows(39, wings+2, 12, h, 2);
+    block(16, 4, 20);
+    windows(19, 34, 15, h, 3, 13);
+    for (const x of [16,22,28,34]) {
+      rect(g, x, 0, 2, 13, color);
+      polygon(g, [[x,0],[x+1,-8],[x+2,0]], color);
+    }
+    rect(g, 16, 12, 20, 2, color);
+    rect(g, 16, 32, 20, 2, color);
+    // Keep the dial round even when the building is very short.
+    g.translate(26, 23);
+    g.scale(scale, 1);
+    disc(g, 0,0, 8, "#191333");
+    disc(g, 0,0, 6.6, "#fff1bb");
+    if (scale > .4) {
+      line(g, 0,0, -3,-2, "#191333", 1.5);
+      line(g, 0,0, 3,-4, "#191333", 1.5);
+    }
+  }
+};
+
+function landmark(g, x, height, draw, {colors, color, striped, printing, seed}) {
+  // Compress the small version into the measured height, including the roof.
+  const h = Math.max(56, height), scale = (height+8)/(h+8);
+  g.save();
+  g.translate(x, STREET-height-8);
+  g.scale(1, scale);
+  g.translate(0, 8);
+  const face = gradient(g, 0, h, colors);
+
+  function block(left, y, width, bottom = h, fill = face) {
+    const right = left+width;
+    rect(g, left, y, width, bottom-y, striped ? face : fill);
+    polygon(g, [[right,y],[right+8,y-8],[right+8,bottom-8],[right,bottom]], "#120f32");
+    polygon(g, [[left,y],[left+8,y-8],[right+8,y-8],[right,y]], color);
+    line(g, left,y, left,bottom, color, 1.5);
+    line(g, right,y, right,bottom, "#afbcff66");
+  }
+
+  function windows(left, y, width, bottom, columns, pitch = 10, pane = color) {
+    const step = width/columns;
+    const spacing = scale < .4 ? pitch*2 : pitch;
+    for (let row = bottom-pitch+1, j = 0; row >= y; row -= spacing, j++) {
+      if (striped) {
+        rect(g, left, row, width, 3, "#9dd9ff");
+        continue;
+      }
+      for (let a = 0; a < columns; a++) {
+        const dim = pane === color && !printing && noise(seed+9*j+3*a) < .35;
+        rect(g, left+a*step, row, step*.7, pitch*.57, dim ? "#17133b99" : pane);
+      }
+    }
+  }
+
+  draw({g, h, color, block, windows, scale, printing, striped});
+  g.restore();
+}
+
+function tower(g, x, height, {design, hue, striped, printing, seed}) {
   const color = printing ? MINT : "hsl(" + hue + " 97% 71%)";
-  const face = printing ? ["#35b99d","#175866","#0c253e"] :
+  const colors = printing ? ["#35b99d","#175866","#0c253e"] :
     ["hsl(" + hue + " 66% 49%)","#281958","#111338"];
+  const style = {colors, color, striped, printing, seed};
+  const draw = LANDMARKS[design];
+  if (draw) landmark(g, x, height, draw, style);
+  else genericTower(g, x, height, style);
+  for (let n = 0; n < 9; n++) {
+    g.globalAlpha = .38 * (1-n/9);
+    rect(g, x+sin(n)*4, STREET+5+4*n, 48*noise(n+seed), 2, color);
+  }
+  g.globalAlpha = 1;
+}
+
+function genericTower(g, x, height, {colors, color, striped, printing, seed}) {
+  const top = STREET - height;
   if (height > 0) {
-    rect(g, x, top, 48, height, gradient(g, top, STREET, face));
+    rect(g, x, top, 48, height, gradient(g, top, STREET, colors));
     polygon(g, [[x+48,top],[x+59,top-8],[x+59,STREET-8],[x+48,STREET]], "#120f32");
     line(g, x, top, x, STREET, color, 1.7);
   }
@@ -185,15 +324,10 @@ function tower(g, x, height, hue, striped, printing, seed) {
     }
     line(g, x+50, y-1, x+56, y-5, color, 1.2);
   }
-  for (let n = 0; n < 9; n++) {
-    g.globalAlpha = .38 * (1-n/9);
-    rect(g, x+sin(n)*4, STREET+5+4*n, 48*noise(n+seed), 2, color);
-  }
-  g.globalAlpha = 1;
 }
 
 function finished(g, frame, scale) {
-  frame.lots.forEach(({average, peak, recovered}, i) => {
+  frame.lots.forEach(({average, peak, recovered, design}, i) => {
     const x = FIRST + i * PITCH;
     if (average === null) return barrier(g, x, STREET);
     if (average === 0) {
@@ -205,7 +339,7 @@ function finished(g, frame, scale) {
       g.fillText("0", x+28, 426);
     } else {
       const hue = recovered ? 197 : 215 + 126 * average / frame.maximum;
-      tower(g, x, average*scale, hue, recovered, false, frame.end/300+i);
+      tower(g, x, average*scale, {design, hue, striped:recovered, seed:frame.end/300+i});
     }
     if (peak > 0) {
       const lamp = STREET - peak*scale - 4, mid = x+30;
@@ -308,9 +442,9 @@ export function createSkyline(canvas, printer, sky) {
     });
     canvas.setAttribute("aria-label", description + "Five-minute intervals ending at local time in kW. " + history.join(". "));
   }
-  function print(height, phase, power, sparks) {
+  function print(height, phase, power, sparks, design) {
     active.clearRect(0, 0, WIDTH, HEIGHT);
-    tower(active, FIRST + 12*PITCH, height*scale, 0, false, true, 12);
+    tower(active, FIRST + 12*PITCH, height*scale, {design, printing:true, seed:12});
     nozzle(active, STREET - height*scale, phase, power, sparks);
   }
   return {resize, paint, print};
