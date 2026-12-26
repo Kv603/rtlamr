@@ -120,6 +120,15 @@ Read the skyline from left to right. The 12 finished lots cover the last hour, r
 
 The kiosk's local hour at launch sets the sky. The sun appears from 06:00 through 17:59 and the lunar landscape from 18:00 through 05:59. The position varies slightly between launches to distribute bright areas. Reload or reopen the city to select a new sky. A running session keeps its sky through clock changes and reconnections.
 
+### Marble Machine
+
+Select **Marble Machine** beside **Printed City**, or open [http://127.0.0.1:8080/?display=marbles](http://127.0.0.1:8080/?display=marbles) in Chromium. Replace `127.0.0.1` with the monitor’s hostname if it runs on another machine. The view fits the window without scrolling. Move the pointer, tap or press Tab to reveal the controls. After launching from the dashboard, **Dashboard** or browser Back restores the previous graph and range.
+
+The hub shows the latest power in kW. The paddlewheel lifts one marble per scoop into the overhead pipe. Marbles fall through the pins into slots and return out of sight. The figures below the slots show the rate and energy per new marble. At 7.2 kW and 1 Wh each, two marbles fall every second. The animation estimates energy use from the latest SCM+ reading between updates.
+
+- **Scale changes.** Above five drops per second, the machine increases the energy per marble in steps of 1, 2, 5, 10, 20, 50 Wh and so on. It switches back when the smaller step would give four or fewer drops per second. For example, 1 Wh switches to 2 Wh above 18 kW and returns at 14.4 kW or below. The wheel can slow down as demand rises when the scale changes.
+- **Stopped wheel.** A measured zero shows **0.0 kW** and resets the scale to 1 Wh. Waiting, stale or offline readings show a dash and retain the previous scale. In each case the wheel stops, the gears stay engaged and marbles already falling finish their paths. Motion resumes at the current rate without replaying missed drops.
+
 ## Measurement and recovery
 
 - SCM+ pairs keep the counter with the reader's timestamp. The service records arrival separately. Energy is the count change times Wh per count divided by 1,000. Mean kW is kWh times 3,600 divided by elapsed seconds. Five-minute mean kW is kWh times 12. The example assumes one Wh per count for each message type.

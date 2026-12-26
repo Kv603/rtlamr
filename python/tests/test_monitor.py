@@ -237,6 +237,22 @@ class Meter(Case):
 
 
 class Dashboard(Case):
+    def test_marble_machine_uses_latest_power_without_live_history(self):
+        self.steady(pairs=2, delta=60)
+        root = self.web()
+        with urlopen(root + "/?display=marbles") as response:
+            self.assertIn(b"Marble Machine", response.read())
+        for path in ("/marbles.js", "/machine.js"):
+            with urlopen(root + path) as response:
+                self.assertEqual(response.headers.get_content_type(), "text/javascript")
+        with urlopen(root + "/api/graph?view=average&duration=1") as response:
+            data = json.load(response)
+        self.assertEqual(data["latest"]["state"], "current")
+        self.assertAlmostEqual(data["latest"]["kw"], 7.2)
+        self.assertEqual(data["live"], [])
+        self.assertEqual(data["averages"], [])
+        self.assertEqual(self.capture.received, [])
+
     def test_city_uses_existing_overlay_and_local_assets(self):
         self.steady(pairs=125)
         root = self.web()

@@ -4,7 +4,7 @@ Run from `rtlamr/python`. Keep production data, USB and accounts separate. Use a
 
 ## Offline cases
 
-The Windows run with Python 3.14 passed all 46 tests, with no skips. This includes two checks of discovery mode, one using the compiled reader with synthetic samples. The browser check also covered a 390 × 844 display and a custom 47-minute overlay bookmark.
+The Windows run with Python 3.14 passed all 48 tests, with no skips. This includes two checks of discovery mode, one using the compiled reader with synthetic samples. The browser check also covered a 390 × 844 display and a custom 47-minute overlay bookmark.
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -57,6 +57,22 @@ Desktop checks used Chromium-based Edge on Windows, an in-memory Python replay o
 | Disconnect for 15 minutes with a 243-second meter offset | Exactly three new barriers appeared. Reconnection restored the hour, including the 5.52 kW average and 7.2 kW peak for a 0.460 kWh print. |
 
 Physical Raspberry Pi 4 verification remains pending. At the kiosk's normal 1920 × 1080 zoom and viewing distance, check label contrast, CPU use and the 30 fps target through a five-minute rollover and a reconnect.
+
+## Marble Machine
+
+Run `python3 -m unittest discover -s tests` and `node --test tests/marbles.test.mjs tests/city.test.mjs tests/wall.test.mjs` from `python`. The motion tests cover drop timing, scale thresholds, changes during a fall, stops, long pauses, pin contacts and slot clearance.
+
+Desktop checks used headless Edge on Windows with a loopback Python monitor, an in-memory database, synthetic SCM+ pairs and publishing disabled. Controlled responses supplied the scale and failure cases.
+
+| Check | Observed |
+| --- | --- |
+| Open `/?display=marbles` at 1920 × 1080 and 1280 × 720 | The machine fit without scrolling. At 7.2 kW the hub showed 7.2 and the scale showed 1 Wh per drop at two drops per second. |
+| Start from a 47-minute overlay and return | The machine requested a one-minute average query for its latest reading. Dashboard and Back restored the overlay. Repeated entry left a single refresh loop. Keyboard access, idle controls and the fallback when full screen was denied worked. |
+| Vary demand from 17 to 19, back to 17 and then 14.4 kW | New drops used 1, 2, 2 and 1 Wh respectively. A jump to 500 kW selected 50 Wh. |
+| Supply a baseline, a stale reading with retained kW, a failed refresh and a measured zero | Missing power displayed a dash. The wheel parked while the last marbles fell. The board then stayed still. Reconnection with the same reading resumed motion and zero displayed 0.0 kW. |
+| Sustain 18 kW at 1080p | The desktop browser drew about 30 frames per second over ten seconds at five drops per second. Drawing stopped on exit. |
+
+Physical Raspberry Pi 4 performance remains unverified. Check sustained maximum flow at the kiosk's usual zoom, text contrast at viewing distance and recovery after a connection interruption.
 
 ## Compose and platform checks
 

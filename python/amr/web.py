@@ -14,7 +14,8 @@ from .publish import batch_size, pending
 STATIC = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": "index.html", "/stats.html": "stats.html", "/style.css": "style.css",
          "/chart.js": "chart.js", "/wall.js": "wall.js", "/stats.js": "stats.js",
-         "/city.js": "city.js", "/skyline.js": "skyline.js"}
+         "/city.js": "city.js", "/skyline.js": "skyline.js",
+         "/marbles.js": "marbles.js", "/machine.js": "machine.js"}
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 
 

@@ -1,5 +1,6 @@
 import {drawWall, summarize, windowName} from "./wall.js";
 import {startCity} from "./city.js";
+import {startMarbles} from "./marbles.js";
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
@@ -8,14 +9,14 @@ const kw = n => n == null ? "—" : n > 0 && n < .01 ? "<0.01" : n.toFixed(2);
 const date = t => new Date(t * 1000);
 const stamp = t => date(t).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", second:"2-digit"});
 let data, cursor, request, timer, geometry;
-let wall = false, city, summary;
+let wall = false, kiosk, summary, controlsTimer;
 function age(seconds) {
   if (seconds < 60) return Math.floor(seconds) + " s";
   if (seconds < 3600) return Math.floor(seconds / 60) + " min";
   return Math.floor(seconds / 3600) + " h " + Math.floor(seconds % 3600 / 60) + " min";
 }
 function render() {
-  if (city) return city.resize();
+  if (kiosk) return kiosk.resize();
   if (!data) return;
   const {live, averages, missing, begin, now, view} = data;
   const W = canvas.clientWidth, H = canvas.clientHeight, scale = devicePixelRatio || 1;
@@ -115,7 +116,7 @@ function showCurrent(latest, disconnected = false) {
     (current ? "Updated " : "Stale · ") + age(latest.age) + " ago";
 }
 function update() {
-  if (city) return city.update(data);
+  if (kiosk) return kiosk.update(data);
   const {latest, minutes, view, begin, now, completed, expected} = data;
   if (wall) {
     summary = summarize(data);
@@ -159,8 +160,8 @@ async function refresh() {
   const pending = request = new AbortController();
   const timeout = setTimeout(() => pending.abort(), 12000);
   try {
-    // Keep the dashboard's original view in the URL, even while showing both series.
-    const query = new URLSearchParams(city ? "view=overlay&duration=65" : location.search);
+    // Kiosk views choose their data independently of the saved dashboard range.
+    const query = new URLSearchParams(kiosk?.query ?? location.search);
     if (wall) query.set("view", "overlay");
     query.delete("display");
     const result = await fetch("/api/graph?" + query, {signal:pending.signal});
@@ -171,7 +172,7 @@ async function refresh() {
     update();
   } catch (e) {
     if (pending !== request) return;
-    city?.disconnect();
+    kiosk?.disconnect();
     if (wall) showCurrent(null, true);
     $("state").textContent = "Disconnected";
     $("state").className = "";
@@ -182,28 +183,43 @@ async function refresh() {
   timer = setTimeout(refresh, 5000);
 }
 function syncLayout() {
-  city?.stop();
+  kiosk?.stop();
+  clearTimeout(controlsTimer);
+  const root = document.documentElement;
+  root.classList.remove("controls-visible");
   const display = new URLSearchParams(location.search).get("display");
+  const start = display === "city" ? startCity : display === "marbles" ? startMarbles : null;
   wall = display === "wall";
-  document.documentElement.classList.toggle("wall", wall);
-  document.documentElement.classList.toggle("city", display === "city");
+  root.classList.toggle("wall", wall);
+  root.classList.toggle("kiosk", !!start);
+  root.classList.toggle("city", display === "city");
+  root.classList.toggle("marbles", display === "marbles");
   $("heading").textContent = wall ? "Makerspace power" : "Makerspace Current Power Use";
   $("custom").hidden = $("tip").hidden = true;
-  canvas.tabIndex = wall || display === "city" ? -1 : 0;
+  canvas.tabIndex = wall || start ? -1 : 0;
   canvas.setAttribute("aria-label", wall ? "Five-minute averages and observed peaks in kilowatts" :
     "Power in kilowatts over time. Use left and right arrows to inspect readings.");
-  if (!wall && display !== "city" && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!wall && !start && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   data = summary = geometry = cursor = null;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  city = display === "city" ? startCity(canvas) : null;
+  kiosk = start ? start(canvas) : null;
   refresh();
 }
+function showControls() {
+  if (!kiosk) return;
+  const root = document.documentElement;
+  root.classList.add("controls-visible");
+  clearTimeout(controlsTimer);
+  controlsTimer = setTimeout(() => root.classList.remove("controls-visible"), 2500);
+}
+document.addEventListener("pointermove", showControls);
+document.addEventListener("pointerdown", showControls);
 function expand() {
   // The window-sized layout remains usable if the browser disallows full screen.
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && (wall || city) && document.fullscreenElement) {
+  if (e.key === "Escape" && (wall || kiosk) && document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
   }
 });
@@ -216,6 +232,7 @@ function openDisplay(display) {
 }
 $("wall").onclick = () => openDisplay("wall");
 $("city").onclick = () => openDisplay("city");
+$("marbles").onclick = () => openDisplay("marbles");
 $("expand").onclick = expand;
 $("dashboard").onclick = () => {
   if (history.state?.fromDashboard) {
@@ -246,10 +263,10 @@ $("range").onsubmit = e => {
   const minutes = Number($("minutes").value);
   if (minutes > 0) navigate(data?.view || "live", minutes);
 };
-canvas.onpointermove = canvas.onpointerdown = e => { if (!wall && !city) { cursor=e.offsetX; render(); } };
-canvas.onpointerleave = canvas.onblur = () => { if (!wall && !city) { cursor=null; render(); } };
+canvas.onpointermove = canvas.onpointerdown = e => { if (!wall && !kiosk) { cursor=e.offsetX; render(); } };
+canvas.onpointerleave = canvas.onblur = () => { if (!wall && !kiosk) { cursor=null; render(); } };
 canvas.onkeydown = e => {
-  if (wall || city) return;
+  if (wall || kiosk) return;
   if (e.key === "Escape") canvas.onblur();
   if (!geometry || !["ArrowLeft","ArrowRight"].includes(e.key)) return;
   e.preventDefault();

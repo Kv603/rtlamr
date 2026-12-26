@@ -43,6 +43,7 @@
         </form>
         <button id="wall" type="button">Full Screen</button>
         <button id="city" type="button">Printed City</button>
+        <button id="marbles" type="button">Marble Machine</button>
       </div>
     </section>
     <section id="summary" aria-label="Power summary">
@@ -73,6 +74,16 @@
         <div id="city-progress">
           <div id="city-label"></div>
           <strong id="city-value"></strong>
+        </div>
+      </section>
+      <section id="machine" aria-label="Marble Machine" role="status">
+        <div id="marble-dial">
+          <div id="marble-state">Waiting</div>
+          <strong id="marble-kw">—</strong> kW
+        </div>
+        <div id="marble-flow">
+          <span id="marble-rate"></span>
+          <span id="marble-scale"></span>
         </div>
       </section>
       <output id="tip" hidden></output>

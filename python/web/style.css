@@ -73,8 +73,8 @@ summary { cursor:pointer; color:#192436 }
 }
 
 /* Full-window displays. Let the plot shrink before clipping labels. */
-#wall-actions, #summary, #wall-key, #skyline { display:none }
-#wall, #city { color:var(--blue); font-weight:600 }
+#wall-actions, #summary, #wall-key, #skyline, #machine { display:none }
+#wall, #city, #marbles { color:var(--blue); font-weight:600 }
 html.wall, .wall .dashboard { height:100%; min-height:0; overflow:hidden; background:#f8fbfe }
 .wall {
   --ink:#132b42; --sub:#41596d; --ocean:#00749f; --peak:#b34b02; --grid:#d5e1e9;
@@ -90,9 +90,9 @@ html.wall, .wall .dashboard { height:100%; min-height:0; overflow:hidden; backgr
   background:transparent; border-color:var(--grid)
 }
 .wall #wall-actions button:hover { color:var(--ocean); border-color:currentColor }
-:is(.wall,.city):fullscreen #expand { display:none }
+:is(.wall,.kiosk):fullscreen #expand { display:none }
 @media (display-mode:fullscreen) {
-  :is(.wall,.city) #expand { display:none }
+  :is(.wall,.kiosk) #expand { display:none }
 }
 .wall .dashboard main { min-height:0; padding:0 3vw 3vh; font-weight:500 }
 .wall #summary {
@@ -135,21 +135,21 @@ html.wall, .wall .dashboard { height:100%; min-height:0; overflow:hidden; backgr
   .wall #average-title::before, .wall #peak-title::before { display:none }
 }
 
-/* Printed City keeps the kiosk clear until someone moves the pointer or tabs. */
-html.city, .city .dashboard {
+/* Animated displays keep the kiosk clear until someone moves the pointer or tabs. */
+html.kiosk, .kiosk .dashboard {
   height:100%; min-height:0; overflow:hidden; background:#0b1031; color:#fffcff; cursor:none
 }
-.city .toolbar, .city footer, .city header > :not(#wall-actions) { display:none }
-.city header {
+.kiosk .toolbar, .kiosk footer, .kiosk header > :not(#wall-actions) { display:none }
+.kiosk header {
   display:block; position:absolute; z-index:1; top:2vh; left:50%; transform:translateX(-50%);
   padding:0; border:0; opacity:0; pointer-events:none; transition:opacity .2s
 }
-.city.controls-visible, .city.controls-visible .dashboard { cursor:default }
-.city.controls-visible header, .city header:focus-within { opacity:1; pointer-events:auto }
-.city #wall-actions { display:flex; gap:8px; white-space:nowrap; color:#192436 }
-.city .dashboard main { padding:0; min-height:0 }
-.city #plot { margin:0; min-height:0 }
-.city canvas { cursor:inherit }
+.kiosk.controls-visible, .kiosk.controls-visible .dashboard { cursor:default }
+.kiosk.controls-visible header, .kiosk header:focus-within { opacity:1; pointer-events:auto }
+.kiosk #wall-actions { display:flex; gap:8px; white-space:nowrap; color:#192436 }
+.kiosk .dashboard main { padding:0; min-height:0 }
+.kiosk #plot { margin:0; min-height:0 }
+.kiosk canvas { cursor:inherit }
 .city #skyline { display:block; pointer-events:none }
 .city #printer { left:auto; width:14% }
 #city-power, #city-progress {
@@ -166,3 +166,35 @@ html.city, .city .dashboard {
 #city-kw { font-size:min(9vw,16vh); letter-spacing:-.055em; font-weight:600 }
 #city-kw.long { font-size:min(6vw,10.6vh) }
 #city-value { display:block; font-weight:600; font-size:min(3.9vw,6.9vh); margin-top:1.3vh }
+
+/* Keep the gears circular and align the labels with the 960 × 540 artwork. */
+html.marbles, .marbles .dashboard { background:#051f29; color:#fff8e5 }
+.marbles #plot {
+  flex:none; margin:auto; width:min(100%, 177.77778vh); width:min(100%, 177.77778dvh);
+  aspect-ratio:16/9; container-type:inline-size
+}
+.marbles #machine {
+  display:block; position:absolute; inset:0; pointer-events:none; line-height:1; font-weight:600
+}
+#marble-dial, #marble-flow {
+  position:absolute; transform:translate(-50%,-50%); white-space:nowrap; text-align:center
+}
+#marble-dial { left:23.333%; top:51.48%; font-size:2.75cqw }
+#marble-state {
+  margin-bottom:.65cqw; color:#ffdb91; font-size:1.7cqw;
+  letter-spacing:.12em; text-transform:uppercase
+}
+#marble-kw { font-size:6.8cqw; letter-spacing:-.055em; font-weight:600 }
+#marble-kw.long { font-size:5.4cqw }
+#marble-kw.wide { font-size:4.3cqw }
+#marble-flow {
+  left:70%; top:90.5%; display:flex; align-items:center; gap:2.2cqw;
+  color:#ffdb91; font-size:2.25cqw
+}
+#marble-rate { color:#6dffdf; font-size:2.35cqw }
+#machine.idle :is(#marble-state, #marble-rate) { color:#ffbc78 }
+@container (width < 600px) {
+  #marble-state { font-size:2.25cqw; letter-spacing:.02em }
+  #marble-flow { display:grid; gap:.6cqw; top:91% }
+  #marble-rate, #marble-scale { font-size:3.2cqw }
+}
