@@ -56,6 +56,10 @@ Desktop checks used Chromium-based Edge on Windows, an in-memory Python replay o
 | Repeat a report, lower power, then simulate stale data | The repeated response left energy unchanged. After three minutes at 7.2 kW and another minute at 3 kW the print rose from 0.360 to 0.410 kWh. Stale data cleared power and stopped the nozzle. |
 | Disconnect for 15 minutes with a 243-second meter offset | Exactly three new barriers appeared. Reconnection restored the hour, including the 5.52 kW average and 7.2 kW peak for a 0.460 kWh print. |
 
+The landmark tests use controlled random choices to check all three positions, the first six distinct designs, and both choices from the two least recently used. They follow 24 prints into history and check that zero readings, gaps, and late corrections leave existing designs in place.
+
+In headless Chromium on Windows, synthetic day and night readings at 1280 × 720 and 1920 × 1080 produced the same skyline after a repeated poll and a resize back to the original dimensions. A flag tower went from the active print to a gap and returned as a striped flag tower. All six designs fit the existing lot and matched the generic tower’s height at six sizes from 2 to 278 logical pixels.
+
 Physical Raspberry Pi 4 verification remains pending. At the kiosk's normal 1920 × 1080 zoom and viewing distance, check label contrast, CPU use and the 30 fps target through a five-minute rollover and a reconnect.
 
 ## Marble Machine

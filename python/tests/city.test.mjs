@@ -1,7 +1,7 @@
 // Run with node --test tests/city.test.mjs. No browser or network required.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cityFrame, launchSky} from "../web/city.js";
+import {cityFrame, createBuildingPicker, launchSky} from "../web/city.js";
 
 const sample = {
   now:4143+120, interval_end:4143, live:[], averages:[]
@@ -79,6 +79,81 @@ test("advance from server time across late timers and refresh after an outage", 
   const fresh = cityFrame({...data, now:5163, interval_end:5043,
     averages:[...averages,[4143,4443,5],[4443,4743,4],[4743,5043,3]]});
   assert.deepEqual(fresh.lots.slice(-3).map(lot => lot.average), [5,4,3]);
+});
+
+test("each group of three has one random landmark, drawn from the two oldest after the first pass", () => {
+  for (const random of [0, .49, .5, .99]) {
+    const assign = createBuildingPicker(() => random);
+    const order = [];
+    for (let hour = 0; hour < 4; hour++) {
+      const frame = {end:4143+hour*3600, height:0, lots:Array.from({length:12}, () => ({average:1}))};
+      assign(frame);
+      const designs = frame.lots.map(lot => lot.design);
+      for (let i = 0; i < 12; i += 3) {
+        const group = designs.slice(i, i+3);
+        const [design] = group.splice(Math.floor(3*random), 1);
+        assert.deepEqual(group, ["generic", "generic"]);
+        assert.ok(design && design !== "generic");
+        if (order.length < 6) assert.ok(!order.includes(design));
+        else assert.equal(design, order.splice(Math.floor(2*random), 1)[0]);
+        order.push(design);
+      }
+    }
+    assert.deepEqual(order.sort(), ["bradySullivanPlaza", "bradySullivanTower", "cityHallPlaza",
+      "clockTower", "flagTower", "wideOffice"]);
+  }
+});
+
+test("as the hour rolls forward, every print keeps its design and the unchosen oldest stays eligible", () => {
+  // Each pair chooses a position in the group, then a landmark.
+  const draws = [.9,0, 0,0, .5,0, 0,0, .9,0, .5,0, 0,.9, .5,0];
+  const assign = createBuildingPicker(() => draws.shift());
+  const printed = [];
+  const averages = [];
+  for (let i = 0; i < 24; i++) {
+    const end = sample.interval_end + i*300;
+    const frame = cityFrame({interval_end:end, now:end+120, live:[[end,end+120,2]], averages});
+    assign(frame);
+    const history = frame.lots.filter(lot => lot.average > 0).map(lot => lot.design);
+    assert.deepEqual(history, printed.slice(-12));
+    printed.push(frame.design);
+    averages.push([end,end+300,2]);
+  }
+  const landmarks = printed.filter(design => design !== "generic");
+  assert.deepEqual(landmarks.slice(6), [landmarks[1], landmarks[0]]);
+  assert.equal(draws.length, 0);
+});
+
+test("only new positive buildings take a turn, even across a missing report and late corrections", () => {
+  const draws = [0, 0, .99, 0];
+  const assign = createBuildingPicker(() => {
+    assert.ok(draws.length, "redraw consumed a new choice");
+    return draws.shift();
+  });
+  function show(data) {
+    const frame = cityFrame(data);
+    assign(frame);
+    return frame;
+  }
+  const start = {...sample, averages:[[3543,3843,0]], live:[[4143,4263,2]]};
+  const first = show(start).design;
+  assert.ok(first && first !== "generic");
+  assert.equal(show(start).design, first);
+  assert.equal(show({...start, live:[[4143,4383,5]], now:4383}).design, first);
+  const next = {...start, now:4503, interval_end:4443, live:[[4443,4503,4]]};
+  assert.equal(show(next).design, "generic");
+  const recovered = {...next, averages:[[3843,4143,1,"idm"], [4143,4443,3,"idm"]]};
+  const after = show(recovered);
+  assert.deepEqual(after.lots.slice(-2).map(lot => lot.design), ["generic", first]);
+  assert.equal(after.design, "generic");
+  assert.equal(draws.length, 2);
+  // The second group puts its landmark last, even as an older gap fills in.
+  const more = {...next, averages:[...recovered.averages, [3543,3843,2], [3243,3543,2], [2943,3243,2]]};
+  const filled = show(more).lots.slice(-5).map(lot => lot.design);
+  assert.deepEqual(filled.slice(0, 2), ["generic", "generic"]);
+  assert.ok(filled[2] && filled[2] !== "generic" && filled[2] !== first);
+  assert.deepEqual(filled.slice(-2), ["generic", first]);
+  assert.equal(draws.length, 0);
 });
 
 test("daylight starts at 06:00 local and the moon starts at 18:00", () => {

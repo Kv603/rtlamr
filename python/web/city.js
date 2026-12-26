@@ -1,4 +1,4 @@
-import {createSkyline, localTime} from "./skyline.js";
+import {createSkyline, LANDMARKS, localTime} from "./skyline.js";
 
 const STEP = 300;
 const LOTS = 12;
@@ -51,6 +51,42 @@ export function cityFrame(data, elapsed = 0) {
   return {end, lots, kwh, height, maximum};
 }
 
+// The printer and the history refer to the same building by its interval end.
+// Keep choices across corrections, including temporary gaps, for the visible hour.
+export function createBuildingPicker(random = Math.random) {
+  const designs = new Map(), order = Object.keys(LANDMARKS);
+  let unseen = order.length, count = 0, slot;
+
+  function next() {
+    const position = count++ % 3;
+    if (position === 0) slot = Math.floor(random()*3);
+    if (position !== slot) return "generic";
+
+    // Unseen landmarks come first. Once all have appeared, draw from the
+    // two oldest. Moving the winner to the back leaves the other eligible.
+    const index = Math.floor(random() * (unseen || 2));
+    const [design] = order.splice(index, 1);
+    if (unseen) unseen--;
+    order.push(design);
+    return design;
+  }
+
+  function choose(end, height) {
+    if (!(height > 0)) return;
+    if (!designs.has(end)) designs.set(end, next());
+    return designs.get(end);
+  }
+
+  return frame => {
+    const first = frame.end - (LOTS-1)*STEP;
+    for (const end of designs.keys()) if (end < first) designs.delete(end);
+    frame.lots.forEach((lot, i) => {
+      lot.design = choose(first + i*STEP, lot.average);
+    });
+    frame.design = choose(frame.end + STEP, frame.height);
+  };
+}
+
 const $ = id => document.getElementById(id);
 function label(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
@@ -77,6 +113,7 @@ function readouts(data, frame, offline, power) {
 
 export function startCity(canvas) {
   const art = createSkyline(canvas, $("printer"), launchSky(new Date().getHours()));
+  const assignBuildings = createBuildingPicker();
   let data, frame, received, boundaryTimer, animation, nextDraw;
   let offline = false, power = null, phase = 0, lastDraw = 0, growth;
 
@@ -92,7 +129,7 @@ export function startCity(canvas) {
       height = growth.from + (height - growth.from) * t * t * (3 - 2 * t);
       if (t === 1) growth = null;
     }
-    art.print(height, phase, power, growth ? (now - growth.start) / 1000 : null);
+    art.print(height, phase, power, growth ? (now - growth.start) / 1000 : null, frame?.design);
   }
 
   function animate(now) {
@@ -128,6 +165,7 @@ export function startCity(canvas) {
     }
     frame = next;
     if (frame) {
+      assignBuildings(frame);
       frame.report = latest.t;
       // Recalculate after a delayed timer or suspended tab, even without HTTP.
       const remaining = frame.end + STEP - data.now - elapsed;
