@@ -77,15 +77,8 @@ function readouts(data, frame, offline, power) {
 
 export function startCity(canvas) {
   const art = createSkyline(canvas, $("printer"), launchSky(new Date().getHours()));
-  const root = document.documentElement;
-  let data, frame, received, boundaryTimer, controlsTimer, animation, nextDraw;
+  let data, frame, received, boundaryTimer, animation, nextDraw;
   let offline = false, power = null, phase = 0, lastDraw = 0, growth;
-
-  function showControls() {
-    root.classList.add("controls-visible");
-    clearTimeout(controlsTimer);
-    controlsTimer = setTimeout(() => root.classList.remove("controls-visible"), 2500);
-  }
 
   // Only the narrow printer layer changes between reports. Sweep continuously
   // at the current speed, but only extrude material for newly measured energy.
@@ -150,10 +143,9 @@ export function startCity(canvas) {
     if (art.resize()) redraw();
   }
 
-  document.addEventListener("pointermove", showControls);
-  document.addEventListener("pointerdown", showControls);
   resize();
   return {
+    query:"view=overlay&duration=65",
     resize,
     update(response) {
       data = response;
@@ -168,10 +160,6 @@ export function startCity(canvas) {
     stop() {
       clearTimeout(boundaryTimer);
       cancelAnimationFrame(animation);
-      clearTimeout(controlsTimer);
-      document.removeEventListener("pointermove", showControls);
-      document.removeEventListener("pointerdown", showControls);
-      root.classList.remove("controls-visible");
     }
   };
 }
