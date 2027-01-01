@@ -2,11 +2,74 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {cityFrame, createBuildingPicker, launchSky} from "../web/city.js";
+import {headPosition, LANDMARKS, printSections} from "../web/skyline.js";
 
 const sample = {
   now:4143+120, interval_end:4143, live:[], averages:[]
 };
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected) < 1e-9, String(actual));
+
+test("each print freezes the previous hour including true zeroes and recovered intervals", () => {
+  const assign = createBuildingPicker(() => .2);
+  const paint = (wh, averages, end = 4143) => {
+    const frame = cityFrame({...sample, interval_end:end, now:end+120, open_kwh:wh/1000, averages});
+    assign(frame);
+    return frame;
+  };
+  assert.equal(paint(0, []).reference, null);
+  const first = paint(90, [[243,543,50], [543,843,0], [3843,4143,6,"idm"]]);
+  assert.equal(first.reference, 3);
+  const corrected = paint(105, [[543,843,12], [3843,4143,8]]);
+  assert.equal(corrected.reference, 3);
+  assert.notEqual(first.maximum, corrected.maximum);
+  assert.equal(paint(40, [[4143,4443,4]],4443).reference, 4);
+  assert.equal(paint(10, [[4443,4743,0]],4743).reference, 2.5);
+  assert.equal(paint(10, [],5043).reference, 2.5);
+});
+
+test("measured energy crosses the clock tower base at 100 Wh for a 2.5 kW reference", () => {
+  const print = wh => printSections("clockTower", wh/1000*12, 2.5);
+  assert.equal(print(99).length, 1);
+  const [base, tower] = print(120);
+  close(base.top, 1.2);
+  close(tower.bottom, base.top);
+  close(tower.top, 1.44);
+  assert.deepEqual([base.left,base.width,tower.left,tower.width], [0,51,16,20]);
+  assert.ok(print(103)[1].width < 51 && print(103)[1].width > 20);
+  assert.equal(print(450)[1].width, 20);
+  assert.equal(printSections("clockTower", .8, 1).length, 2);
+  close(printSections("bradySullivanTower", 1, 2.5)[1].bottom, .8);
+  assert.equal(printSections("cityHallPlaza", 4, 2.5).length, 3);
+  assert.deepEqual(printSections("wideOffice", 3, 2.5).map(s => s.width), [43,51]);
+  assert.equal(printSections(undefined,0)[0].bottom, 0);
+});
+
+test("nozzle traces every perimeter, grows 20% up front and clears the canvas", () => {
+  for (const design of ["generic", ...Object.keys(LANDMARKS)]) {
+    const sections = printSections(design, 3, 2.5);
+    for (const roof of sections) {
+      const {left, width, depth} = roof;
+      const side = Math.hypot(depth, 8);
+      const position = d => headPosition(roof, d*Math.PI/(side+width));
+      const points = [
+        [0, left, 0, 1.2], [width, left+width, 0, 1.2],
+        [width+side/2, left+width+depth/2, -4, 1.1],
+        [width+side, left+width+depth, -8, 1],
+        [2*width+side, left+depth, -8, 1],
+        [2*width+1.5*side, left+depth/2, -4, 1.1],
+        [2*(side+width), left, 0, 1.2]
+      ];
+      for (const [distance,x,y,size] of points) {
+        const tip = position(distance);
+        close(tip.x,x);
+        close(tip.y,y);
+        close(tip.size,size);
+        assert.ok(864+tip.x-31*tip.size >= 960*.86);
+        assert.ok(864+tip.x+31*tip.size <= 960);
+      }
+    }
+  }
+});
 
 test("held power never adds energy to the open building", () => {
   const data = {...sample, live:[[4143,4263,3,"held"]], open_kwh:0};

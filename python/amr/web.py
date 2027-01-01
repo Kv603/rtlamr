@@ -54,7 +54,12 @@ def graph(m, now, query):
                 if b > begin and kw is not None] if view != "average" else []
         rows = m.sql("""SELECT end,kwh,kw,state,recovered FROM intervals
                        WHERE end>? AND end<=? ORDER BY end""", (begin, now)).fetchall()
-        status = m.status(now)
+        scm = m.status(now)
+        ted = m.ted_status(now)
+        latest = scm
+        if ted["state"] == "current":
+            latest = dict(source="TED", state="current", t=ted["t"], age=ted["age"],
+                          kw=ted["kw"], held=False)
         # Keep the wall graph aligned even when no averages are available yet.
         interval_end = m.floor(now)
         # Printed City shows measured energy so far, independent of smoothing.
@@ -80,7 +85,7 @@ def graph(m, now, query):
                 j += 1
         averages = backfill
     missing = list(complement(begin, now, sorted(live + averages)))
-    return dict(view=view, minutes=minutes, begin=begin, now=now, latest=status,
+    return dict(view=view, minutes=minutes, begin=begin, now=now, latest=latest, scm=scm,
                 live=live, averages=averages, missing=missing,
                 interval_end=interval_end, open_kwh=open_kwh,
                 completed=sum(r["kw"] is not None for r in rows), expected=expected)
@@ -134,7 +139,7 @@ def diagnostics(m, now):
         for gap in gaps:
             gap["seconds"] = (gap["end"] or now) - gap["begin"]
         history = [dict(r) for r in m.sql("SELECT * FROM events ORDER BY rowid DESC LIMIT 30")]
-        return dict(now=now, process=process, counts=counts, live=m.status(now),
+        return dict(now=now, process=process, counts=counts, live=m.status(now), ted=m.ted_status(now),
                     scm=reception(m.live), idm=reception(m.idm),
                     alignment=m.idm["alignment"] if m.idm else None,
                     rejected_phase=m.rejected_phase, storage=storage,

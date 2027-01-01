@@ -9,6 +9,16 @@ const sample = {
 };
 const read = overrides => summarize({...sample,...overrides});
 
+test("TED sample time does not extend or hide SCM+ coverage", () => {
+  const latest = {source:"TED", state:"current", t:900, kw:10};
+  const live = [[0,840,2]];
+  const result = read({live, latest, scm:{state:"current",t:840}});
+  assert.deepEqual(result.gaps, []);
+  assert.equal(result.peak, 2);
+  assert.deepEqual(read({live, latest, scm:{state:"stale",t:840}}).gaps,
+    [{start:840, end:900, label:"No data"}]);
+});
+
 test("a recovered average fills the interval without inventing a peak", () => {
   const result = read({
     live:[[0,300,1],[600,900,3]],

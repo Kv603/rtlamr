@@ -58,6 +58,7 @@ class Monitor:
         self.messages = {kind: deque(maxlen=cfg["message_history_size"]) for kind in ("IDM", "SCM+")}
         self.spacing = deque(maxlen=20)
         self.power = LivePower(cfg)
+        self.ted = dict(t=None, kw=None, attempt=None, error=None)
         self.process = dict(state="starting", pid=None, started=None, restarts=0,
                             reason=None, retry=None, last_exit=None)
         self.observing = self.last_valid = self.last_message = None
@@ -365,7 +366,34 @@ class Monitor:
             except queue.Full:
                 self.counts["mqtt_dropped"] += 1
 
+    def record_ted(self, now, kw, error):
+        """A failed poll leaves the previous reading and its timestamp intact."""
+        with self.lock:
+            self.ted.update(attempt=now, error=error)
+            if kw is not None:
+                self.ted.update(t=now, kw=kw)
+                self._primary("power/kw/ted", kw, now)
+
+    @property
+    def ted_timeout(self):
+        return 2 * self.cfg["ted"]["interval_seconds"]
+
+    def ted_status(self, now):
+        cfg = self.cfg["ted"]
+        age = now - self.ted["t"] if self.ted["t"] is not None else None
+        if not cfg["enabled"]:
+            state = "disabled"
+        elif age is None:
+            state = "waiting"
+        elif age >= self.ted_timeout:
+            state = "stale"
+        else:
+            state = "current"
+        return dict(self.ted, state=state, age=age, interval_seconds=cfg["interval_seconds"],
+                    disabled_reason=cfg.get("disabled_reason"))
+
     def status(self, now):
+        """SCM+ status only. Radio timing and energy never depend on TED."""
         live = self.live
         age = now - live["t"] if live else None
         if not live:
@@ -378,7 +406,7 @@ class Monitor:
             state = "waiting"
         else:
             state = "current"
-        return dict(state=state, age=age, t=live["t"] if live else None,
+        return dict(source="SCM+", state=state, age=age, t=live["t"] if live else None,
                     kw=live["kw"] if live else None, held=bool(live and live["held"]),
                     average_seconds=self.power.window)
 

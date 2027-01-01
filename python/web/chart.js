@@ -113,7 +113,7 @@ function showCurrent(latest, disconnected = false) {
   $("freshness").textContent = disconnected ? "Disconnected · Reconnecting…" :
     latest.state === "waiting" ? "Waiting for readings" :
     latest.state === "baseline" ? "Waiting for next reading" :
-    (current ? latest.held ? "Held · " : "Updated " : "Stale · ") + age(latest.age) + " ago";
+    (current ? latest.source + (latest.held ? " held · " : " · ") : "Stale · ") + age(latest.age) + " ago";
 }
 function update() {
   if (kiosk) return kiosk.update(data);
@@ -131,17 +131,17 @@ function update() {
     return;
   }
   const states = {waiting:"Waiting", baseline:"Baseline", current:"Current", stale:"Stale"};
-  $("value").textContent = kw(latest.kw);
+  $("value").textContent = kw(latest.state === "current" ? latest.kw : null);
   const held = latest.state === "current" && latest.held;
   $("state").textContent = held ? "Held" : states[latest.state];
   $("state").className = held ? "held" : latest.state;
   $("age").textContent = latest.state === "baseline" ? "Waiting for a second reading" :
     latest.state === "waiting" && latest.t != null ? "Waiting for a counter change or confirmed zero" :
-    latest.t == null ? "Waiting for live SCM+ readings" : "Last live reading · " + stamp(latest.t) + " · " + age(latest.age) + " ago";
+    latest.t == null ? "Waiting for live readings" : latest.source + " · " + stamp(latest.t) + " · " + age(latest.age) + " ago";
   for (const b of views) b.setAttribute("aria-pressed", String(b.dataset.view === view));
   document.body.classList.toggle("overlay",view === "overlay");
   $("detail").hidden = view === "average";
-  const seconds = latest.average_seconds;
+  const seconds = data.scm.average_seconds;
   $("detail").textContent = "SCM+ · " + (seconds % 60 ? seconds + " s" : seconds / 60 + " min") + " rolling";
   $("held").hidden = !data.live.some(row => row[3] === "held");
   $("mean").hidden = view === "live";

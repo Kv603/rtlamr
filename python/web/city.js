@@ -60,6 +60,7 @@ export function cityFrame(data, elapsed = 0) {
 export function createBuildingPicker(random = Math.random) {
   const designs = new Map(), order = Object.keys(LANDMARKS);
   let unseen = order.length, count = 0, slot;
+  let printEnd, reference;
 
   function next() {
     const position = count++ % 3;
@@ -88,6 +89,15 @@ export function createBuildingPicker(random = Math.random) {
       lot.design = choose(first + i*STEP, lot.average);
     });
     frame.design = choose(frame.end + STEP, frame.height);
+    // Freeze the reference at the first measured growth. A late IDM correction
+    // or a change in the viewport scale must not move a print to another stage.
+    if (frame.height > 0 && printEnd !== frame.end) {
+      printEnd = frame.end;
+      const means = frame.lots.map(lot => lot.average).filter(kw => kw != null);
+      const sum = means.reduce((a, b) => a + b, 0);
+      reference = sum > 0 ? sum / means.length : 2.5;
+    }
+    frame.reference = printEnd === frame.end ? reference : null;
   };
 }
 
@@ -98,7 +108,7 @@ function label(id, value) {
 
 function readouts(data, frame, offline, power) {
   const latest = data?.latest;
-  const state = offline ? "Disconnected" : power !== null ? (latest.held ? "Held power" : "Power now") :
+  const state = offline ? "Disconnected" : power !== null ? (latest.held ? "SCM+ held" : latest.source + " power") :
     latest?.state === "stale" ? "Stale reading" : "Waiting for data";
   const kw = power === null ? "—" : power > 0 && power < .01 ? "<0.01" : power.toFixed(2);
   label("city-state", state);
@@ -121,8 +131,7 @@ export function startCity(canvas) {
   let data, frame, received, boundaryTimer, animation, nextDraw;
   let offline = false, power = null, phase = 0, lastDraw = 0, growth;
 
-  // Only the narrow printer layer changes between reports. Sweep continuously
-  // at the current speed, but only extrude material for newly measured energy.
+  // Live power controls lap speed. Only new radio energy adds material.
   function draw(now) {
     const seconds = Math.max(0, now - lastDraw) / 1000;
     lastDraw = now;
@@ -133,7 +142,8 @@ export function startCity(canvas) {
       height = growth.from + (height - growth.from) * t * t * (3 - 2 * t);
       if (t === 1) growth = null;
     }
-    art.print(height, phase, power, growth ? (now - growth.start) / 1000 : null, frame?.design);
+    art.print(height, phase, power, growth ? (now - growth.start) / 1000 : null,
+      frame?.design, frame?.reference);
   }
 
   function animate(now) {
@@ -159,9 +169,10 @@ export function startCity(canvas) {
     const elapsed = (now - received) / 1000;
     const next = data && cityFrame(data, elapsed);
     const latest = data?.latest;
+    const report = data?.scm?.t;
     power = !offline && latest?.state === "current" ? latest.kw : null;
     const sameLot = frame && frame.end === next.end;
-    if (power > 0 && frame && latest.t > frame.report &&
+    if (power > 0 && frame && report > frame.report &&
         next.height > (sameLot ? frame.height : 0)) {
       growth = {start:now, from:sameLot ? frame.height : 0};
     } else if (!sameLot || !power || next.height !== frame.height) {
@@ -170,7 +181,7 @@ export function startCity(canvas) {
     frame = next;
     if (frame) {
       assignBuildings(frame);
-      frame.report = latest.t;
+      frame.report = report;
       // Recalculate after a delayed timer or suspended tab, even without HTTP.
       const remaining = frame.end + STEP - data.now - elapsed;
       boundaryTimer = setTimeout(sync, Math.ceil(remaining * 1000));

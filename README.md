@@ -169,7 +169,7 @@ sudo useradd --system --user-group --shell /usr/sbin/nologin rtlamr
 ExecStart=/usr/local/bin/rtlamr -server=127.0.0.1:1234 -msgtype=scm+,idm -filterid=12345678 -format=json
 ```
 
-**Power dashboard** — The monitor starts its own Go reader. Live power needs **SCM+** and uses **IDM** for interval recovery when available. Trixie's Python includes SQLite and all required modules. To check the web interface without live readings, try the [sample replay](python/README.md#try-it-without-a-radio) and stop it before starting the service.
+**Power dashboard** — The monitor starts its own Go reader. **SCM+** supplies rolling power estimates and **IDM** confirms five-minute energy history. An optional [TED Pro](python/README.md#optional-ted-pro) supplies instantaneous power to the displays and the separate `power/kw/ted` MQTT topic. Trixie's Python includes SQLite and all required modules. To check the web interface without live readings, try the [sample replay](python/README.md#try-it-without-a-radio) and stop it before starting the service.
 
 ```bash
 cd "$HOME/rtlamr"
@@ -180,7 +180,7 @@ sudo install -m 0640 -g rtlamr python/config/monitor.toml /etc/rtlamr/site.toml
 sudo nano /etc/rtlamr/site.toml
 ```
 
-Edit the existing keys **above** `[mqtt]`. Replace the example ID with your decimal endpoint ID without leading zeros. Leave publishers disabled during setup. Save with Ctrl+O, Enter, then exit with Ctrl+X.
+Edit the existing keys **above the first section heading**. Replace the example ID with your decimal endpoint ID without leading zeros. Leave publishers disabled during setup. Save with Ctrl+O, Enter, then exit with Ctrl+X.
 
 ```toml
 meter_id = 12345678

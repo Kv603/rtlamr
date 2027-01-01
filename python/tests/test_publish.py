@@ -129,6 +129,24 @@ class Publishing(Case):
         self.assertFalse(self.pub.attempt("mqtt"))
         self.assertFalse(self.pub.attempt("influx"))
 
+    def test_independent_ted_topic_and_expiry(self):
+        messages = self.broker()
+        self.cfg["ted"].update(enabled=True, interval_seconds=10)
+        self.m.record_ted(T, 1.5, None)
+        self.assertTrue(self.m.primary.empty())
+        self.enable("mqtt")
+        self.steady(1)
+        self.m.record_ted(self.now, 1.487, None)
+        self.feed(scm(T+60, 120), T+60)
+        self.m.record_ted(self.now, 1.487, None)
+        self.m.record_ted(self.now, None, "HTTP 401")
+        self.m.record_ted(self.now, 0, None)
+        while self.pub.attempt("mqtt"):
+            pass
+        self.assertEqual(self.m.counts["mqtt_dropped"], 1)
+        self.assertEqual(messages, [("power/kw", "1.2"), ("power/kw", "1.2"),
+                                    ("power/kw/ted", "1.487"), ("power/kw/ted", "0")])
+
     def test_25_influx_exact(self):
         received=self.broker()
         self.enable("influx")
