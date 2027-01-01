@@ -19,9 +19,19 @@
   </header>
   <main>
     <section class="toolbar">
-      <div>
-        <div class="reading"><strong id="value">—</strong> <b>kW</b><span id="state" role="status">Connecting</span></div>
-        <div id="age">Waiting for the first reading</div>
+      <div id="readings">
+        <div class="reading" id="ted-reading" hidden>
+          <span class="source">TED Pro</span>
+          <div class="power"><strong id="ted-value">—</strong> <b>kW</b></div>
+          <span id="ted-state" role="status"></span>
+          <div class="reading-age" id="ted-age"></div>
+        </div>
+        <div class="reading" id="scm-reading">
+          <span class="source">SCM+</span>
+          <div class="power"><strong id="value">—</strong> <b>kW</b></div>
+          <span id="state" role="status">Connecting</span>
+          <div class="reading-age" id="age">Waiting for the first reading</div>
+        </div>
       </div>
       <div class="controls">
         <nav aria-label="Graph view">
@@ -41,9 +51,11 @@
           </select>
           <label hidden id="custom"><input type="number" id="minutes" min="1" max="999999999999999" aria-label="Duration in minutes"> min <button>Apply</button></label>
         </form>
-        <button id="wall" type="button">Full Screen</button>
-        <button id="city" type="button">Printed City</button>
-        <button id="marbles" type="button">Marble Machine</button>
+        <div class="display-buttons">
+          <button id="wall" type="button">Full Screen</button>
+          <button id="city" type="button">Printed City</button>
+          <button id="marbles" type="button">Marble Machine</button>
+        </div>
       </div>
     </section>
     <section id="summary" aria-label="Power summary">

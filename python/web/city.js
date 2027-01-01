@@ -106,7 +106,7 @@ function label(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
 }
 
-function readouts(data, frame, offline, power) {
+function readouts(data, total, offline, power) {
   const latest = data?.latest;
   const state = offline ? "Disconnected" : power !== null ? (latest.held ? "SCM+ held" : latest.source + " power") :
     latest?.state === "stale" ? "Stale reading" : "Waiting for data";
@@ -114,22 +114,36 @@ function readouts(data, frame, offline, power) {
   label("city-state", state);
   label("city-kw", kw);
   $("city-kw").classList.toggle("long", kw.length > 4);
-  if (offline || latest?.state === "stale") {
+  if (offline || (latest?.state === "stale" && total?.kwh == null)) {
     const time = offline ? data?.now : latest.t;
     label("city-label", time == null ? "Reconnecting" : offline ? "Last update" : "Last reading");
     label("city-value", time == null ? "…" : localTime(time));
   } else {
-    label("city-label", "Energy so far");
-    const value = frame?.kwh;
+    const value = total?.kwh;
+    label("city-label", value != null && total.partial ? "Last 5h · Partial" : "Last 5 hours");
     label("city-value", (value == null ? "—" : value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " kWh");
   }
 }
 
-export function startCity(canvas) {
+export function millisecondsToHour(now) {
+  return (60 - now.getMinutes()) * 60000 - now.getSeconds() * 1000 - now.getMilliseconds();
+}
+
+export function startCity(canvas, refresh) {
   const art = createSkyline(canvas, $("printer"), launchSky(new Date().getHours()));
   const assignBuildings = createBuildingPicker();
   let data, frame, received, boundaryTimer, animation, nextDraw;
   let offline = false, power = null, phase = 0, lastDraw = 0, growth;
+  let total, hourTimer;
+
+  // Reuse the normal graph request and its cancellation/retry handling.
+  function scheduleHour() {
+    hourTimer = setTimeout(() => {
+      total = null;
+      scheduleHour();
+      refresh();
+    }, millisecondsToHour(new Date()));
+  }
 
   // Live power controls lap speed. Only new radio energy adds material.
   function draw(now) {
@@ -157,7 +171,7 @@ export function startCity(canvas) {
   }
 
   function redraw() {
-    readouts(data, frame, offline, power);
+    readouts(data, total, offline, power);
     art.paint(frame, power > 0);
     draw(performance.now());
   }
@@ -197,11 +211,15 @@ export function startCity(canvas) {
   }
 
   resize();
+  scheduleHour();
   return {
-    query:"view=overlay&duration=65",
+    get query() {
+      return "view=overlay&duration=65" + (total ? "" : "&energy=5h");
+    },
     resize,
     update(response) {
       data = response;
+      if (data.city_energy) total = data.city_energy;
       received = performance.now();
       offline = false;
       sync();
@@ -211,6 +229,7 @@ export function startCity(canvas) {
       sync();
     },
     stop() {
+      clearTimeout(hourTimer);
       clearTimeout(boundaryTimer);
       cancelAnimationFrame(animation);
     }

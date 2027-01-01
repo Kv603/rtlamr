@@ -120,6 +120,30 @@ function showCurrent(latest, disconnected = false) {
     latest.state === "baseline" ? "Waiting for next reading" :
     (current ? latest.source + (latest.held ? " held · " : " · ") : "Stale · ") + age(latest.age) + " ago";
 }
+function showReading(id, reading, dual) {
+  const root = $(id);
+  const badge = root.querySelector("[role=status]");
+  const detail = root.querySelector(".reading-age");
+  const current = reading?.state === "current";
+  root.querySelector("strong").textContent = kw(current ? reading.kw : null);
+  const state = current && reading.held ? "held" : reading?.state ?? "offline";
+  const labels = {waiting:"Waiting", baseline:"Baseline", current:"Current", held:"Held",
+    stale:"Stale", offline:dual ? "Offline" : "Disconnected"};
+  badge.textContent = labels[state];
+  badge.className = state;
+  detail.textContent = !reading ? "Display paused · Reconnecting…" :
+    state === "baseline" ? "Waiting for a second reading" :
+    state === "waiting" && reading.t != null ? "Waiting for a counter change or confirmed zero" :
+    reading.t == null ? "Waiting for live readings" :
+    (dual ? "" : reading.source + " · ") + stamp(reading.t) + " · " + age(reading.age) + " ago";
+}
+function showReadings(disconnected = false) {
+  const dual = data?.ted_current != null;
+  $("readings").classList.toggle("dual", dual);
+  $("ted-reading").hidden = !dual;
+  if (dual) showReading("ted-reading", disconnected ? null : data.ted_current, dual);
+  showReading("scm-reading", disconnected ? null : data.scm, dual);
+}
 function update() {
   if (kiosk) return kiosk.update(data);
   const {latest, minutes, view, begin, now, completed, expected} = data;
@@ -135,14 +159,7 @@ function update() {
     render();
     return;
   }
-  const states = {waiting:"Waiting", baseline:"Baseline", current:"Current", stale:"Stale"};
-  $("value").textContent = kw(latest.state === "current" ? latest.kw : null);
-  const held = latest.state === "current" && latest.held;
-  $("state").textContent = held ? "Held" : states[latest.state];
-  $("state").className = held ? "held" : latest.state;
-  $("age").textContent = latest.state === "baseline" ? "Waiting for a second reading" :
-    latest.state === "waiting" && latest.t != null ? "Waiting for a counter change or confirmed zero" :
-    latest.t == null ? "Waiting for live readings" : latest.source + " · " + stamp(latest.t) + " · " + age(latest.age) + " ago";
+  showReadings();
   for (const b of views) b.setAttribute("aria-pressed", String(b.dataset.view === view));
   document.body.classList.toggle("overlay",view === "overlay");
   document.body.classList.toggle("with-ted", data.ted != null);
@@ -186,9 +203,7 @@ async function refresh() {
     if (pending !== request) return;
     kiosk?.disconnect();
     if (wall) showCurrent(null, true);
-    $("state").textContent = "Disconnected";
-    $("state").className = "";
-    $("age").textContent = "Display paused · Reconnecting…";
+    if (!wall && !kiosk) showReadings(true);
   } finally {
     clearTimeout(timeout);
   }
@@ -214,7 +229,7 @@ function syncLayout() {
   if (!wall && !start && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   data = summary = geometry = cursor = null;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  kiosk = start ? start(canvas) : null;
+  kiosk = start ? start(canvas, refresh) : null;
   refresh();
 }
 function showControls() {
