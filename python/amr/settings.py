@@ -7,7 +7,7 @@ import re
 import sys
 import tomllib
 
-from . import ted
+from . import emporia, ted
 
 
 def configure_publishers(cfg, source, replay):
@@ -113,4 +113,5 @@ def load(path, replay=False):
 
     keys = configure_publishers(cfg, path.with_name("secrets.toml"), replay)
     ted.configure(cfg, keys, replay)
+    emporia.configure(cfg, keys, replay)
     return cfg, keys

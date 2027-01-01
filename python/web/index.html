@@ -26,6 +26,12 @@
           <span id="ted-state" role="status"></span>
           <div class="reading-age" id="ted-age"></div>
         </div>
+        <div class="reading" id="emporia-reading" hidden>
+          <span class="source">Emporia</span>
+          <div class="power"><strong id="emporia-value">—</strong> <b>kW</b></div>
+          <span id="emporia-state" role="status"></span>
+          <div class="reading-age" id="emporia-age"></div>
+        </div>
         <div class="reading" id="scm-reading">
           <span class="source">SCM+</span>
           <div class="power"><strong id="value">—</strong> <b>kW</b></div>
@@ -103,7 +109,8 @@
     <footer>
       <div class="legend">
         <span id="detail">Live SCM+</span><span id="held" hidden>Held</span>
-        <span id="ted" hidden>TED Pro</span><span id="mean">5-minute average</span>
+        <span id="ted" hidden>TED Pro</span><span id="emporia" hidden>Emporia · 1 min</span>
+        <span id="mean">5-minute average</span>
         <span id="backfill">IDM recovery</span><span id="blank">No data</span>
       </div>
       <div id="coverage"></div>

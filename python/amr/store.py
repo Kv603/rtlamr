@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS readings (
     start REAL, kw REAL, break_reason TEXT, unallocated_kwh REAL);
 CREATE TABLE IF NOT EXISTS ted_readings (
     t REAL PRIMARY KEY, kw REAL NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS emporia_readings (
+    end INTEGER PRIMARY KEY, kw REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS packets (
     t REAL PRIMARY KEY, received REAL, end INTEGER, counter INTEGER, ticks INTEGER,
     alignment REAL, UNIQUE(end,counter,ticks));
@@ -61,6 +63,7 @@ class Monitor:
         self.spacing = deque(maxlen=20)
         self.power = LivePower(cfg)
         self.ted = dict(t=None, kw=None, attempt=None, error=None)
+        self.emporia = dict(t=None, kw=None, attempt=None, error=None)
         self.process = dict(state="starting", pid=None, started=None, restarts=0,
                             reason=None, retry=None, last_exit=None)
         self.observing = self.last_valid = self.last_message = None
@@ -155,8 +158,9 @@ class Monitor:
     def _advance(self, now):
         cutoff = self.cutoff(now)
         if now - self.last_expiry >= 30:
-            for table, key in (("readings", "t"), ("ted_readings", "t"), ("intervals", "end"),
-                               ("packets", "t"), ("events", "t"), ("raw_messages", "received")):
+            for table, key in (("readings", "t"), ("ted_readings", "t"), ("emporia_readings", "end"),
+                               ("intervals", "end"), ("packets", "t"), ("events", "t"),
+                               ("raw_messages", "received")):
                 self.sql(f"DELETE FROM {table} WHERE {key} < ?", (cutoff,))
             for recent in self.messages.values():
                 while recent and recent[-1]["received"] < cutoff:
@@ -392,22 +396,54 @@ class Monitor:
     def ted_timeout(self):
         return 2 * self.cfg["ted"]["interval_seconds"]
 
-    def ted_status(self, now):
-        cfg = self.cfg["ted"]
-        age = now - self.ted["t"] if self.ted["t"] is not None else None
+    def record_emporia(self, now, end, kw, error):
+        """Timestamp the average by the minute it covers, independent of poll latency."""
+        with self.lock, self.db:
+            self.emporia.update(attempt=now, error=error)
+            if kw is None or end is None:
+                return
+            if end > now or now - end >= self.emporia_timeout:
+                self.emporia.update(error="Invalid or expired Mains timestamp")
+                return
+            added = self.sql("""INSERT INTO emporia_readings VALUES (?,?)
+                                ON CONFLICT(end) DO UPDATE SET kw=excluded.kw
+                                WHERE kw<>excluded.kw""", (end, kw))
+            if added.rowcount:
+                self._primary("power/kw/emporia", kw, end)
+            self.emporia.update(t=end, kw=kw)
+
+    def emporia_trace(self, begin, now):
+        rows = self.sql("""SELECT end,kw FROM emporia_readings
+                           WHERE end>? AND end<=? ORDER BY end""", (begin, now))
+        return [[max(begin, end - 60), end, kw, "emporia"] for end, kw in rows]
+
+    @property
+    def emporia_timeout(self):
+        # Faster polling cannot produce a second completed minute.
+        return 2 * max(60, self.cfg["emporia"]["interval_seconds"])
+
+    def _poll_status(self, name, sample, timeout, now):
+        cfg = self.cfg[name]
+        age = now - sample["t"] if sample["t"] is not None else None
         if not cfg["enabled"]:
             state = "disabled"
         elif age is None:
             state = "waiting"
-        elif age >= self.ted_timeout:
+        elif age >= timeout:
             state = "stale"
         else:
             state = "current"
-        return dict(self.ted, state=state, age=age, interval_seconds=cfg["interval_seconds"],
+        return dict(sample, state=state, age=age, interval_seconds=cfg["interval_seconds"],
                     disabled_reason=cfg.get("disabled_reason"))
 
+    def ted_status(self, now):
+        return self._poll_status("ted", self.ted, self.ted_timeout, now)
+
+    def emporia_status(self, now):
+        return self._poll_status("emporia", self.emporia, self.emporia_timeout, now)
+
     def status(self, now):
-        """SCM+ status only. Radio timing and energy never depend on TED."""
+        """SCM+ status only. Radio timing and energy are independent of optional sources."""
         live = self.live
         age = now - live["t"] if live else None
         if not live:

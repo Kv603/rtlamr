@@ -67,11 +67,15 @@ def graph(m, now, query):
         earliest = m.one("""SELECT min(t) FROM (SELECT min(t) t FROM readings
                           UNION ALL SELECT min(end)-300 FROM intervals WHERE kwh IS NOT NULL)""")[0]
         begin = max(now - minutes * 60, m.cutoff(now))
-        ted_trace = None
-        if m.cfg["ted"]["enabled"] and view != "average" and display not in ("wall", "city", "marbles"):
-            ted_trace = m.ted_trace(begin, now)
-            if ted_trace:
-                earliest = min(earliest if earliest is not None else now, ted_trace[0][0])
+        ted_trace = emporia_trace = None
+        if view != "average" and display not in ("wall", "city", "marbles"):
+            if m.cfg["ted"]["enabled"]:
+                ted_trace = m.ted_trace(begin, now)
+            if m.cfg["emporia"]["enabled"]:
+                emporia_trace = m.emporia_trace(begin, now) or None
+            for trace in (ted_trace, emporia_trace):
+                if trace:
+                    earliest = min(earliest if earliest is not None else now, trace[0][0])
         if earliest is not None:
             begin = max(begin, min(now, earliest))
         live = [[max(begin, a), b, kw, "held" if held else "live"]
@@ -82,13 +86,18 @@ def graph(m, now, query):
         scm = m.status(now)
         total = city_energy(m, now, scm) if include_energy else None
         ted = m.ted_status(now)
-        # The dashboard shows both sources even when a trace is hidden.
+        emporia = m.emporia_status(now)
+        # The dashboard shows current readings even when a trace is hidden.
         # Keep poll errors and configuration details on the diagnostics API.
         ted_current = None
         if ted["state"] != "disabled":
             ted_current = dict(source="TED", state=ted["state"], t=ted["t"], age=ted["age"],
                                kw=ted["kw"], held=False)
-        latest = ted_current if ted["state"] == "current" else scm
+        emporia_current = None
+        if emporia["state"] == "current":
+            emporia_current = dict(source="Emporia", state="current", t=emporia["t"],
+                                   age=emporia["age"], kw=emporia["kw"], held=False)
+        latest = ted_current if ted["state"] == "current" else emporia_current or scm
         # Keep the wall graph aligned even when no averages are available yet.
         interval_end = m.floor(now)
         # The active building still grows with unsmoothed energy in the open interval.
@@ -113,9 +122,10 @@ def graph(m, now, query):
                 backfill.append([max(a, gaps[j][0]), min(b, gaps[j][1]), kw, "idm"])
                 j += 1
         averages = backfill
-    missing = list(complement(begin, now, sorted(live + averages + (ted_trace or []))))
+    segments = live + averages + (ted_trace or []) + (emporia_trace or [])
+    missing = list(complement(begin, now, sorted(segments)))
     return dict(view=view, minutes=minutes, begin=begin, now=now, latest=latest, scm=scm,
-                city_energy=total,
+                city_energy=total, emporia_current=emporia_current, emporia=emporia_trace,
                 ted_current=ted_current, live=live, ted=ted_trace, averages=averages, missing=missing,
                 interval_end=interval_end, open_kwh=open_kwh,
                 completed=sum(r["kw"] is not None for r in rows), expected=expected)
@@ -170,6 +180,7 @@ def diagnostics(m, now):
             gap["seconds"] = (gap["end"] or now) - gap["begin"]
         history = [dict(r) for r in m.sql("SELECT * FROM events ORDER BY rowid DESC LIMIT 30")]
         return dict(now=now, process=process, counts=counts, live=m.status(now), ted=m.ted_status(now),
+                    emporia=m.emporia_status(now),
                     scm=reception(m.live), idm=reception(m.idm),
                     alignment=m.idm["alignment"] if m.idm else None,
                     rejected_phase=m.rejected_phase, storage=storage,

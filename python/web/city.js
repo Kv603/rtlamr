@@ -106,6 +106,10 @@ function label(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
 }
 
+export function cityEnergyLabel(kwh) {
+  return (kwh == null ? "—" : kwh.toFixed(1)) + " kWh";
+}
+
 function readouts(data, total, offline, power) {
   const latest = data?.latest;
   const state = offline ? "Disconnected" : power !== null ? (latest.held ? "SCM+ held" : latest.source + " power") :
@@ -121,7 +125,7 @@ function readouts(data, total, offline, power) {
   } else {
     const value = total?.kwh;
     label("city-label", value != null && total.partial ? "Last 5h · Partial" : "Last 5 hours");
-    label("city-value", (value == null ? "—" : value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " kWh");
+    label("city-value", cityEnergyLabel(value));
   }
 }
 

@@ -18,7 +18,7 @@ function age(seconds) {
 function render() {
   if (kiosk) return kiosk.resize();
   if (!data) return;
-  const {live, ted, averages, missing, begin, now, view} = data;
+  const {live, ted, emporia, averages, missing, begin, now, view} = data;
   const W = canvas.clientWidth, H = canvas.clientHeight, scale = devicePixelRatio || 1;
   canvas.width = W * scale;
   canvas.height = H * scale;
@@ -31,7 +31,7 @@ function render() {
   geometry = {left, right};
   const span = Math.max(now-begin, .001);
   const x = t => left + (right-left) * (t-begin)/span;
-  const traces = [live, ted ?? [], averages];
+  const traces = [live, ted ?? [], emporia ?? [], averages];
   let peak = 0;
   for (const trace of traces) for (const row of trace) peak = Math.max(peak, row[2]);
   const steps = Math.max(3, Math.min(8, Math.floor((bottom-top)/55)));
@@ -76,15 +76,15 @@ function render() {
   }
   const style = getComputedStyle(document.body);
   const red = style.getPropertyValue("--red");
-  const blue = style.getPropertyValue("--ted");
+  const colors = {ted:style.getPropertyValue("--ted"), emporia:style.getPropertyValue("--emporia")};
   const interval = style.getPropertyValue("--interval");
   for (const trace of traces) {
     let prev;
     for (const [a,b,v,kind] of trace) {
       const dashed = kind === "idm";
       const mean = dashed || (view === "overlay" && trace === averages);
-      ctx.strokeStyle = kind === "ted" ? blue : mean ? interval : red;
-      ctx.lineWidth = kind === "ted" ? 1.8 : kind === "live" ? 2 : 2.6;
+      ctx.strokeStyle = colors[kind] ?? (mean ? interval : red);
+      ctx.lineWidth = colors[kind] ? 1.8 : kind === "live" ? 2 : 2.6;
       ctx.setLineDash(dashed ? [7,5] : kind === "held" ? [2,4] : []);
       ctx.beginPath();
       if (prev && prev.b === a && prev.kind === kind) ctx.moveTo(x(a),y(prev.v));
@@ -101,7 +101,8 @@ function render() {
     const t = Math.min(now-.000001, begin+(pos-left)*span/(right-left));
     line(pos,top,pos,bottom,"#526078");
     const info = [stamp(t)];
-    const labels = {live:"SCM+",held:"SCM+ held",ted:"TED Pro",idm:"IDM recovery",provisional:"Estimated",confirmed:"IDM confirmed"};
+    const labels = {live:"SCM+",held:"SCM+ held",ted:"TED Pro",emporia:"Emporia",
+      idm:"IDM recovery",provisional:"Estimated",confirmed:"IDM confirmed"};
     for (const trace of traces) {
       const row = trace.find(([a,b]) => t>=a && t<b);
       if (row) info.push(labels[row[3]] + "   " + kw(row[2]) + " kW");
@@ -120,7 +121,7 @@ function showCurrent(latest, disconnected = false) {
     latest.state === "baseline" ? "Waiting for next reading" :
     (current ? latest.source + (latest.held ? " held · " : " · ") : "Stale · ") + age(latest.age) + " ago";
 }
-function showReading(id, reading, dual) {
+function showReading(id, reading, multiple) {
   const root = $(id);
   const badge = root.querySelector("[role=status]");
   const detail = root.querySelector(".reading-age");
@@ -128,21 +129,25 @@ function showReading(id, reading, dual) {
   root.querySelector("strong").textContent = kw(current ? reading.kw : null);
   const state = current && reading.held ? "held" : reading?.state ?? "offline";
   const labels = {waiting:"Waiting", baseline:"Baseline", current:"Current", held:"Held",
-    stale:"Stale", offline:dual ? "Offline" : "Disconnected"};
+    stale:"Stale", offline:multiple ? "Offline" : "Disconnected"};
   badge.textContent = labels[state];
   badge.className = state;
   detail.textContent = !reading ? "Display paused · Reconnecting…" :
     state === "baseline" ? "Waiting for a second reading" :
     state === "waiting" && reading.t != null ? "Waiting for a counter change or confirmed zero" :
     reading.t == null ? "Waiting for live readings" :
-    (dual ? "" : reading.source + " · ") + stamp(reading.t) + " · " + age(reading.age) + " ago";
+    (multiple ? "" : reading.source + " · ") + stamp(reading.t) + " · " + age(reading.age) + " ago";
 }
 function showReadings(disconnected = false) {
-  const dual = data?.ted_current != null;
-  $("readings").classList.toggle("dual", dual);
-  $("ted-reading").hidden = !dual;
-  if (dual) showReading("ted-reading", disconnected ? null : data.ted_current, dual);
-  showReading("scm-reading", disconnected ? null : data.scm, dual);
+  const sources = [["ted", data?.ted_current], ["emporia", data?.emporia_current], ["scm", data?.scm]];
+  const count = sources.filter(([name, reading]) => name === "scm" || reading).length;
+  $("readings").classList.toggle("multiple", count > 1);
+  $("readings").classList.toggle("triple", count === 3);
+  for (const [name, reading] of sources) {
+    const id = name + "-reading";
+    $(id).hidden = name !== "scm" && !reading;
+    if (!$(id).hidden) showReading(id, disconnected ? null : reading, count > 1);
+  }
 }
 function update() {
   if (kiosk) return kiosk.update(data);
@@ -164,6 +169,7 @@ function update() {
   document.body.classList.toggle("overlay",view === "overlay");
   document.body.classList.toggle("with-ted", data.ted != null);
   $("ted").hidden = data.ted == null;
+  $("emporia").hidden = !data.emporia?.length;
   $("detail").hidden = view === "average";
   const seconds = data.scm.average_seconds;
   $("detail").textContent = "SCM+ · " + (seconds % 60 ? seconds + " s" : seconds / 60 + " min") + " rolling";

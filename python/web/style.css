@@ -10,7 +10,7 @@ a { text-decoration:none; color:var(--muted); justify-self:end; font-weight:550;
 a:hover { color:var(--red); text-decoration:underline }
 a span { margin-left:4px; font-size:16px }
 .dashboard { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;
-  --ted:#245ae1; --interval:var(--blue) }
+  --ted:#245ae1; --emporia:#8535c7; --interval:var(--blue) }
 .dashboard.with-ted { --interval:#087d6b }
 .dashboard main { padding:clamp(18px,4vh,44px) 4vw 24px; flex:1; display:flex; flex-direction:column }
 .toolbar, footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:20px }
@@ -26,20 +26,22 @@ a span { margin-left:4px; font-size:16px }
 .reading .current { color:#087451; background:#e5f6ef }
 .reading-age, #coverage, .legend, .sub { color:var(--muted); font-size:13px }
 .reading-age { grid-column:1/-1 }
-#readings.dual { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,3vw,48px);
+#readings.multiple { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,3vw,48px);
   width:clamp(420px,32vw,520px); max-width:100% }
-.dual #ted-reading { color:var(--ted) }
-.dual #scm-reading { color:var(--red) }
-.dual .reading { gap:4px 12px }
-.dual .source { display:block; font-weight:650 }
-.dual .power { grid-area:2 / 1 / 3 / -1 }
-.dual .power b { color:inherit }
-.dual .reading-age { text-wrap:balance }
+#readings.triple { grid-template-columns:repeat(3,minmax(0,1fr)); width:clamp(640px,48vw,790px) }
+#ted-reading { color:var(--ted) }
+#emporia-reading { color:var(--emporia) }
+.multiple #scm-reading { color:var(--red) }
+.multiple .reading { gap:4px 12px }
+.multiple .source { display:block; font-weight:650 }
+.multiple .power { grid-area:2 / 1 / 3 / -1 }
+.multiple .power b { color:inherit }
+.multiple .reading-age { text-wrap:balance }
 .controls, form { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
 .display-buttons { display:contents }
 @media (min-width:980px) {
-  .dual + .controls { flex:1 1 460px; justify-content:flex-end }
-  .dual + .controls .display-buttons { display:flex; gap:inherit }
+  .multiple + .controls { flex:1 1 460px; justify-content:flex-end }
+  .multiple + .controls .display-buttons { display:flex; gap:inherit }
 }
 nav { display:flex; background:#f1f3f6; border-radius:9px; padding:4px }
 button, select, input { font:inherit; font-weight:550; color:inherit; background:white; cursor:pointer;
@@ -58,6 +60,7 @@ footer { padding-top:18px; border-top:1px solid var(--border) }
 .legend span::before { content:""; display:inline-block; width:22px; border-top:3px solid var(--red);
   vertical-align:4px; margin-right:8px }
 #ted::before { border-color:var(--ted) }
+#emporia::before { border-color:var(--emporia) }
 .overlay #mean::before { border-color:var(--interval) }
 #held::before { border-top-style:dotted }
 #backfill::before { border-top:3px dashed var(--interval) }
@@ -101,12 +104,12 @@ summary { cursor:pointer; color:#192436 }
   .logo { display:none }
   h1 { text-align:left }
   .toolbar { gap:16px }
-  #readings.dual { width:100% }
-  .dual .reading { column-gap:6px }
-  .dual .reading strong { font-size:clamp(26px,8vw,44px) }
-  .dual .reading b { font-size:clamp(16px,4vw,22px); margin-left:0 }
-  .dual .reading [role=status] { font-size:11px; padding:4px 7px }
-  .dual .reading-age { font-size:12px }
+  #readings.multiple { width:100% }
+  .multiple .reading { column-gap:6px }
+  .multiple .reading strong { font-size:clamp(26px,8vw,44px) }
+  .multiple .reading b { font-size:clamp(16px,4vw,22px); margin-left:0 }
+  .multiple .reading [role=status] { font-size:11px; padding:4px 7px }
+  .multiple .reading-age { font-size:12px }
   .stats .pair { display:block }
   .controls, nav { width:100% }
   nav button { flex:1 0 auto; font-size:13px; padding:9px 5px }
@@ -122,6 +125,11 @@ summary { cursor:pointer; color:#192436 }
   button, input, select { padding:8px }
 }
 @media (max-width:600px) {
+  #readings.triple { gap:8px }
+  .triple .reading { grid-template-columns:1fr }
+  .triple .reading strong { font-size:clamp(20px,5.7vw,34px) }
+  .triple .reading b { font-size:clamp(13px,3.2vw,18px) }
+  .triple .reading-age { font-size:11px }
   /* Give each JSON line the full width below its timestamp and rejection. */
   .messages { display:block }
   .messages tr { display:grid; grid-template-columns:80px 1fr; align-items:center }

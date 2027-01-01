@@ -169,7 +169,7 @@ sudo useradd --system --user-group --shell /usr/sbin/nologin rtlamr
 ExecStart=/usr/local/bin/rtlamr -server=127.0.0.1:1234 -msgtype=scm+,idm -filterid=12345678 -format=json
 ```
 
-**Power dashboard** — The monitor starts its own Go reader. **SCM+** supplies rolling power estimates and **IDM** confirms five-minute energy history. An optional [TED Pro](python/README.md#optional-ted-pro) supplies instantaneous power to the displays and the separate `power/kw/ted` MQTT topic. Trixie's Python includes SQLite and all required modules. To check the web interface without live readings, try the [sample replay](python/README.md#try-it-without-a-radio) and stop it before starting the service.
+**Power dashboard** — The monitor starts its own Go reader. **SCM+** supplies rolling power estimates and **IDM** confirms five-minute energy history. Optional [TED Pro](python/README.md#optional-ted-pro) and [Emporia Vue](python/README.md#optional-emporia-vue) readings appear on the graph and have separate MQTT topics, `power/kw/ted` and `power/kw/emporia`. Only Emporia requires an extra Python package. To check the web interface without live readings, try the [sample replay](python/README.md#try-it-without-a-radio) and stop it before starting the service.
 
 ```bash
 cd "$HOME/rtlamr"
@@ -193,6 +193,8 @@ diagnostics_networks = ["127.0.0.1/32"]
 ```
 
 [Verify the meter scales and timing](python/VERIFICATION.md#installation-and-cutover) before relying on the readings. The example assumes one Wh per count. Changing `meter_id`, `wh_per_count`, `idm_wh_per_count` or `interval_offset` requires a fresh database filename. Keep the old file for its history.
+
+For **Emporia Vue** only, install `python3-venv`, run `sudo python3 -m venv /opt/rtlamr/.venv` and then `sudo /opt/rtlamr/.venv/bin/python -m pip install -r python/requirements-emporia.txt` from the checkout root. Follow the [Emporia configuration steps](python/README.md#optional-emporia-vue) using `/etc/rtlamr/site.toml` and `/etc/rtlamr/secrets.toml`. Make the secrets file readable by the `rtlamr` service account. In step 5, replace `/usr/bin/python3` in `ExecStart` with `/opt/rtlamr/.venv/bin/python`.
 
 #### 5. Start one reader at boot
 
