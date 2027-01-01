@@ -27,13 +27,14 @@ Retain the verbose test output with the revision and date when repeating this su
 
 ## TED Pro graph and meter messages
 
-The updated Windows run passed 76 Python tests and 34 JavaScript tests with no skips. Run `python3 -m unittest discover -s tests` and `node --test tests/*.test.mjs` from `python`. The TED cases cover independent radio and TED histories, a zero reading, window clipping, missed polls, expiry, restart and retention.
+The updated Windows run passed 79 Python tests and 35 JavaScript tests with no skips. Run `python3 -m unittest discover -s tests` and `node --test tests/*.test.mjs` from `python`. The TED cases cover independent readings and histories, a zero reading, window clipping, missed polls, expiry, restart and retention.
 
 Headless Edge used synthetic readings from a loopback monitor with in-memory storage and publishing disabled.
 
 | Check | Observed |
 | --- | --- |
 | Inspect a 30-minute graph and switch views | Live detail drew red SCM+ and blue TED Pro steps. The tooltip showed both values. Overlay added a teal average. The five-minute average view omitted TED. |
+| Compare current power above all three graphs | TED Pro stayed blue and SCM+ stayed red, matching their lines. Both showed independent ages. A zero stayed visible, a held estimate was labeled, and a stale source cleared its own value. Disabling TED restored the single SCM+ reading. |
 | Inspect recent IDM and SCM+ messages at widths from 320 to 1280 pixels | All soft wraps followed commas. Selecting a full message preserved the original text. Both samples fit without horizontal scrolling. HTML-like text stayed literal. |
 
 ## Wall display
@@ -54,7 +55,7 @@ Physical Raspberry Pi verification remains pending. Load the direct URL in the e
 
 ## Printed City
 
-Run `python3 -m unittest discover -s tests` and `node --test tests/city.test.mjs tests/wall.test.mjs` from `python`. The city tests cover meter boundaries, overlapping readings, gaps, recovered values, replayed responses, clock advancement and all 24 launch hours.
+Run `python3 -m unittest discover -s tests` and `node --test tests/city.test.mjs tests/wall.test.mjs` from `python`. The city tests cover meter boundaries, overlapping readings, gaps, recovered values, replayed responses, clock advancement, the five-hour energy total and all 24 launch hours.
 
 Desktop checks used Chromium-based Edge on Windows, an in-memory Python replay on loopback with publishing disabled, and timed synthetic graph responses.
 
@@ -62,6 +63,7 @@ Desktop checks used Chromium-based Edge on Windows, an in-memory Python replay o
 | --- | --- |
 | Load `/?display=city` at 1920 × 1080 and 1280 × 720 | The view filled the window without scrollbars. The printer layer updated about 30 times per second in a short 1080p desktop sample. |
 | Open from a 47-minute overlay | The city requested a 65-minute overlay to cover the last 12 completed intervals and current print. Dashboard and Back restored the original range. Re-entry left one refresh loop. Denied full screen kept the city usable. |
+| Start just before the hour and advance a simulated browser clock | Five hours at 1.2 kW showed 6.000 kWh. The five-second requests skipped the total. The next hour requested one, and resizing preserved it. A failed hourly request retried on reconnect. Zero and missing readings displayed differently. |
 | Vary the local launch hour | The day and night choices changed at 06:00 and 18:00. A 17:59 launch kept its sun through an outage past 18:00. Reloading selected the moon. |
 | Supply zero, a gap and a late average | The zero platform and missing barrier were distinct. A recovered 4.8 kW average replaced the barrier with a striped tower without a peak. |
 | Repeat a report, lower power, then simulate stale data | The repeated response left energy unchanged. After three minutes at 7.2 kW and another minute at 3 kW the print rose from 0.360 to 0.410 kWh. Stale data cleared power and stopped the nozzle. |

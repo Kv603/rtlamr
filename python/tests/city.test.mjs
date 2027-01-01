@@ -1,13 +1,21 @@
 // Run with node --test tests/city.test.mjs. No browser or network required.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cityFrame, createBuildingPicker, launchSky} from "../web/city.js";
+import {cityFrame, createBuildingPicker, launchSky, millisecondsToHour} from "../web/city.js";
 import {headPosition, LANDMARKS, printSections} from "../web/skyline.js";
 
 const sample = {
   now:4143+120, interval_end:4143, live:[], averages:[]
 };
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected) < 1e-9, String(actual));
+
+test("the energy refresh follows the local hour regardless of launch time or meter phase", () => {
+  const delay = (h, m, s, ms) => millisecondsToHour(new Date(2027, 0, 1, h, m, s, ms));
+  assert.equal(delay(14, 37, 15, 250), 1364750);
+  assert.equal(delay(15, 0, 0, 0), 3600000);
+  assert.equal(delay(23, 59, 59, 999), 1);
+  assert.equal(delay(0, 0, 8, 100), 3591900);
+});
 
 test("each print freezes the previous hour including true zeroes and recovered intervals", () => {
   const assign = createBuildingPicker(() => .2);

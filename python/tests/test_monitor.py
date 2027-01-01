@@ -461,6 +461,42 @@ class Dashboard(Case):
         self.assertEqual(data["live"][-1][1], T+3750)
         self.assertEqual(self.capture.received, [])
 
+    def test_city_five_hour_total_is_independent_of_skyline_and_print(self):
+        self.steady(pairs=20)
+        # The five-hour window begins at T+450, halfway through the 50 Wh interval.
+        self.assertTrue(self.feed(idm(T+600, [50, 200]), T+600))
+        for i in range(21, 616):
+            self.assertTrue(self.feed(scm(T+i*30, 100+i*10), T+i*30))
+        self.assertTrue(self.feed(idm(T+18450, [200], offset=150, index=59), T+18450))
+        self.enable("ted")
+        self.m.record_ted(T+18450, 80, None)
+        query = "display=city&view=overlay&duration=65"
+        normal = graph(self.m, self.now, query)
+        self.assertIsNone(normal["city_energy"])
+        with urlopen(self.web() + "/api/graph?" + query + "&energy=5h") as response:
+            data = json.load(response)
+        self.assertEqual(data["latest"]["source"], "TED")
+        self.assertEqual(data["averages"], normal["averages"])
+        self.assertAlmostEqual(data["open_kwh"], .05)
+        # Half an interval at each edge, 58 provisional intervals and one IDM.
+        self.assertAlmostEqual(data["city_energy"]["kwh"], .025 + 58*.1 + .2 + .05)
+        self.assertFalse(data["city_energy"]["partial"])
+
+    def test_city_energy_counts_only_covered_time_and_distinguishes_zero(self):
+        def total():
+            return graph(self.m, self.now, "display=city&energy=5h")["city_energy"]
+
+        self.assertIsNone(total()["kwh"])
+        self.feed(idm(T, [0]), T)
+        self.assertEqual(total(), dict(kwh=0, partial=True))
+        # A raw pair crosses the end of a recovered interval. Only its last
+        # 30 seconds belong to the open interval, even with a much larger gap.
+        self.feed(scm(T+270, 100), T+270)
+        self.feed(idm(T+300, [150], index=1), T+300)
+        self.feed(scm(T+330, 120), T+330)
+        self.assertAlmostEqual(total()["kwh"], .15 + .01)
+        self.assertTrue(total()["partial"])
+
     def test_wall_assets_and_meter_boundary_without_averages(self):
         self.cfg.update(database=":memory:", interval_offset=243)
         self.restart()

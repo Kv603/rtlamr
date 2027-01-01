@@ -28,7 +28,8 @@ def options(query):
     if view not in ("live", "average", "overlay"):
         view = "live"
     minutes = int(duration) if re.fullmatch("[0-9]{1,15}", duration) else 0
-    return view, minutes or 360, args.get("display", [""])[0]
+    display = args.get("display", [""])[0]
+    return view, minutes or 360, display, display == "city" and args.get("energy") == ["5h"]
 
 
 def complement(begin, end, segments):
@@ -41,8 +42,27 @@ def complement(begin, end, segments):
         yield cursor, end
 
 
+def city_energy(m, now, scm):
+    """Sum the last five hours without counting any meter time twice."""
+    begin = now - 5 * 3600
+    history = m.sql("""SELECT end-?,end,kw FROM intervals
+                        WHERE end>? AND end<=? AND kw IS NOT NULL ORDER BY end""",
+                    (STEP, begin, now)).fetchall()
+    segments = [tuple(row) for row in history]
+    # Fill uncovered portions, including the open interval, with original
+    # counter pairs. A pair can straddle the edge of a confirmed interval.
+    for a, b in complement(begin, now, history):
+        pairs = m.sql("""SELECT start,t,kw FROM readings
+                         WHERE t>? AND t<=? AND start<? AND kw IS NOT NULL""", (a, now, b))
+        segments.extend((max(a, start), min(b, stop), kw) for start, stop, kw in pairs)
+    # Allow the normal wait for the next radio report without extrapolating.
+    through = scm["t"] if scm["state"] == "current" else now
+    return dict(kwh=energy(segments, begin, now) if segments else None,
+                partial=any(complement(begin, through, sorted(segments))))
+
+
 def graph(m, now, query):
-    view, minutes, display = options(query)
+    view, minutes, display, include_energy = options(query)
     with m.lock:
         earliest = m.one("""SELECT min(t) FROM (SELECT min(t) t FROM readings
                           UNION ALL SELECT min(end)-300 FROM intervals WHERE kwh IS NOT NULL)""")[0]
@@ -60,14 +80,18 @@ def graph(m, now, query):
         rows = m.sql("""SELECT end,kwh,kw,state,recovered FROM intervals
                        WHERE end>? AND end<=? ORDER BY end""", (begin, now)).fetchall()
         scm = m.status(now)
+        total = city_energy(m, now, scm) if include_energy else None
         ted = m.ted_status(now)
-        latest = scm
-        if ted["state"] == "current":
-            latest = dict(source="TED", state="current", t=ted["t"], age=ted["age"],
-                          kw=ted["kw"], held=False)
+        # The dashboard shows both sources even when a trace is hidden.
+        # Keep poll errors and configuration details on the diagnostics API.
+        ted_current = None
+        if ted["state"] != "disabled":
+            ted_current = dict(source="TED", state=ted["state"], t=ted["t"], age=ted["age"],
+                               kw=ted["kw"], held=False)
+        latest = ted_current if ted["state"] == "current" else scm
         # Keep the wall graph aligned even when no averages are available yet.
         interval_end = m.floor(now)
-        # Printed City shows measured energy so far, independent of smoothing.
+        # The active building still grows with unsmoothed energy in the open interval.
         pairs = m.sql("""SELECT start,t,kw FROM readings WHERE t>? AND t<=?
                          AND kw IS NOT NULL""", (interval_end, now)).fetchall()
         open_kwh = energy(pairs, interval_end, now) if pairs else None
@@ -91,7 +115,8 @@ def graph(m, now, query):
         averages = backfill
     missing = list(complement(begin, now, sorted(live + averages + (ted_trace or []))))
     return dict(view=view, minutes=minutes, begin=begin, now=now, latest=latest, scm=scm,
-                live=live, ted=ted_trace, averages=averages, missing=missing,
+                city_energy=total,
+                ted_current=ted_current, live=live, ted=ted_trace, averages=averages, missing=missing,
                 interval_end=interval_end, open_kwh=open_kwh,
                 completed=sum(r["kw"] is not None for r in rows), expected=expected)
 

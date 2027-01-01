@@ -109,7 +109,28 @@ class Ted(Case):
         for value in ("private", "dXNlcjpwYXNz", "localhost", "127.0.0.1", "dashdata"):
             self.assertNotIn(value, json.dumps([data, stats]))
 
-    def test_graph_shows_both_sources_only_in_dashboard_live_views(self):
+    def test_dashboard_readings_are_independent_of_trace_and_source_selection(self):
+        self.steady()
+        self.assertIsNone(graph(self.m, T+300, "")["ted_current"])
+        self.enable("ted")
+        self.assertEqual(graph(self.m, T+300, "")["ted_current"]["state"], "waiting")
+        self.m.record_ted(T+301, 0, None)
+        for view in ("live", "overlay", "average"):
+            data = graph(self.m, T+305, "view=" + view)
+            self.assertEqual(data["ted_current"], data["latest"])
+            self.assertEqual(data["ted_current"]["kw"], 0)
+            self.assertEqual(data["ted_current"]["age"], 4)
+            self.assertAlmostEqual(data["scm"]["kw"], 1.2)
+            self.assertEqual(data["scm"]["age"], 5)
+        self.m.record_ted(T+331, None, "HTTP 401")
+        fallback = graph(self.m, T+361, "")
+        self.assertEqual(fallback["latest"], fallback["scm"])
+        self.assertEqual(fallback["scm"]["state"], "current")
+        self.assertEqual(fallback["ted_current"]["state"], "stale")
+        self.assertEqual(fallback["ted_current"]["age"], 60)
+        self.assertNotIn("HTTP 401", json.dumps(fallback))
+
+    def test_graph_shows_both_traces_only_in_dashboard_live_views(self):
         self.steady()
         radio = graph(self.m, T+310, "duration=1")
         averages = graph(self.m, T+310, "view=average")["averages"]
