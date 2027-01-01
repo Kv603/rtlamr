@@ -109,6 +109,48 @@ class Ted(Case):
         for value in ("private", "dXNlcjpwYXNz", "localhost", "127.0.0.1", "dashdata"):
             self.assertNotIn(value, json.dumps([data, stats]))
 
+    def test_graph_shows_both_sources_only_in_dashboard_live_views(self):
+        self.steady()
+        radio = graph(self.m, T+310, "duration=1")
+        averages = graph(self.m, T+310, "view=average")["averages"]
+        self.assertIsNone(radio["ted"])
+        self.enable("ted")
+        self.assertEqual(graph(self.m, T+310, "")["ted"], [])
+        self.m.record_ted(T+220, 4.5, None)
+        self.m.record_ted(T+270, 0, None)
+        for view in ("live", "overlay"):
+            data = graph(self.m, T+310, "duration=1&view=" + view)
+            self.assertEqual(data["ted"], [[T+250, T+270, 4.5, "ted"], [T+270, T+310, 0, "ted"]])
+            self.assertEqual(data["live"], radio["live"])
+            self.assertEqual(data["missing"], [])
+        for query in ("view=average", "view=overlay&display=wall", "view=overlay&display=city"):
+            data = graph(self.m, T+310, query)
+            self.assertIsNone(data["ted"])
+            self.assertEqual(data["latest"]["source"], "TED")
+            self.assertEqual(data["averages"], averages)
+
+    def test_ted_only_graph_preserves_gaps_and_retained_history(self):
+        self.cfg["ted"].update(enabled=True, interval_seconds=10)
+        self.m.record_ted(T, 1, None)
+        self.m.record_ted(T+10, None, "HTTP 503")
+        self.m.record_ted(T+35, 2, None)
+        self.now = T+60
+        self.assertEqual(graph(self.m, self.now, "")["missing"], [(T+20, T+35), (T+55, T+60)])
+        self.cfg["ted"]["interval_seconds"] = 30
+        self.restart()
+        self.steady(1, start=T+60)
+        data = graph(self.m, T+90, "")
+        self.assertEqual(data["begin"], T)
+        self.assertEqual(data["ted"], [[T, T+20, 1, "ted"], [T+35, T+55, 2, "ted"]])
+        self.assertEqual(data["missing"], [(T+20, T+35), (T+55, T+60)])
+        self.assertEqual(data["latest"]["source"], "SCM+")
+        self.assertEqual(data["averages"], [])
+        self.cfg["ted"]["enabled"] = False
+        self.assertEqual(graph(self.m, T+90, "")["begin"], T+60)
+        self.assertIsNone(graph(self.m, T+90, "")["ted"])
+        self.m.tick(T + self.cfg["retention_days"] * 86400 + 1)
+        self.assertEqual(self.m.one("SELECT min(t) FROM ted_readings")[0], T+35)
+
     def test_expiry_fallback_held_and_recovery(self):
         device = self.device()
         self.steady(1)

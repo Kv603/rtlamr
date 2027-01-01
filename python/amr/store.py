@@ -19,6 +19,8 @@ CREATE INDEX IF NOT EXISTS raw_received ON raw_messages(received);
 CREATE TABLE IF NOT EXISTS readings (
     t REAL PRIMARY KEY, received REAL NOT NULL, raw INTEGER NOT NULL,
     start REAL, kw REAL, break_reason TEXT, unallocated_kwh REAL);
+CREATE TABLE IF NOT EXISTS ted_readings (
+    t REAL PRIMARY KEY, kw REAL NOT NULL, expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS packets (
     t REAL PRIMARY KEY, received REAL, end INTEGER, counter INTEGER, ticks INTEGER,
     alignment REAL, UNIQUE(end,counter,ticks));
@@ -153,7 +155,7 @@ class Monitor:
     def _advance(self, now):
         cutoff = self.cutoff(now)
         if now - self.last_expiry >= 30:
-            for table, key in (("readings", "t"), ("intervals", "end"),
+            for table, key in (("readings", "t"), ("ted_readings", "t"), ("intervals", "end"),
                                ("packets", "t"), ("events", "t"), ("raw_messages", "received")):
                 self.sql(f"DELETE FROM {table} WHERE {key} < ?", (cutoff,))
             for recent in self.messages.values():
@@ -368,11 +370,23 @@ class Monitor:
 
     def record_ted(self, now, kw, error):
         """A failed poll leaves the previous reading and its timestamp intact."""
-        with self.lock:
+        with self.lock, self.db:
             self.ted.update(attempt=now, error=error)
             if kw is not None:
+                self.sql("INSERT OR REPLACE INTO ted_readings VALUES (?,?,?)",
+                         (now, kw, now + self.ted_timeout))
                 self.ted.update(t=now, kw=kw)
                 self._primary("power/kw/ted", kw, now)
+
+    def ted_trace(self, begin, end):
+        """Show each sample until the next successful poll or its original expiry."""
+        # The last sample before the left edge may still be fresh at that edge.
+        start = self.one("SELECT max(t) FROM ted_readings WHERE t BETWEEN ? AND ?",
+                         (self.cutoff(end), begin))[0]
+        rows = self.sql("""SELECT t,kw,min(expires,lead(t,1,?) OVER (ORDER BY t))
+                           FROM ted_readings WHERE t BETWEEN ? AND ? ORDER BY t""",
+                        (end, begin if start is None else start, end))
+        return [[max(begin, t), stop, kw, "ted"] for t, kw, stop in rows if stop > begin]
 
     @property
     def ted_timeout(self):

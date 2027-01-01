@@ -25,6 +25,17 @@ On Windows use `py -3 -m unittest discover -s tests -v`. The tests use temporary
 
 Retain the verbose test output with the revision and date when repeating this suite. An earlier test queued five minutes before polling a live topic, which correctly discarded stale values. Case 24 now polls on arrival as the live worker does.
 
+## TED Pro graph and meter messages
+
+The updated Windows run passed 76 Python tests and 34 JavaScript tests with no skips. Run `python3 -m unittest discover -s tests` and `node --test tests/*.test.mjs` from `python`. The TED cases cover independent radio and TED histories, a zero reading, window clipping, missed polls, expiry, restart and retention.
+
+Headless Edge used synthetic readings from a loopback monitor with in-memory storage and publishing disabled.
+
+| Check | Observed |
+| --- | --- |
+| Inspect a 30-minute graph and switch views | Live detail drew red SCM+ and blue TED Pro steps. The tooltip showed both values. Overlay added a teal average. The five-minute average view omitted TED. |
+| Inspect recent IDM and SCM+ messages at widths from 320 to 1280 pixels | All soft wraps followed commas. Selecting a full message preserved the original text. Both samples fit without horizontal scrolling. HTML-like text stayed literal. |
+
 ## Wall display
 
 Run `node --test tests/wall.test.mjs` from `python` for the chart calculations. All eight tests passed using Node 24. The monitor itself needs no Node installation.
@@ -75,6 +86,8 @@ Desktop checks used headless Edge on Windows with a loopback Python monitor, an 
 | Vary demand from 17 to 19, back to 17 and then 14.4 kW | New drops used 1, 2, 2 and 1 Wh respectively. A jump to 500 kW selected 50 Wh. |
 | Supply a baseline, a stale reading with retained kW, a failed refresh and a measured zero | Missing power displayed a dash. The wheel parked while the last marbles fell. The board then stayed still. Reconnection with the same reading resumed motion and zero displayed 0.0 kW. |
 | Sustain 18 kW at 1080p | The desktop browser drew about 30 frames per second over ten seconds at five drops per second. Drawing stopped on exit. |
+| Advance three seconds at 2.5 kW | The 16-tooth gear turned one eighth of a revolution counterclockwise. The 8-tooth gear turned one quarter clockwise. |
+| Resize the board from 960 × 540 to 1440 × 810 | Five pins were silver and stayed in the same positions. The motion tests checked the extra rebound, unchanged landing points and clearance at five drops per second. |
 
 Physical Raspberry Pi 4 performance remains unverified. Check sustained maximum flow at the kiosk's usual zoom, text contrast at viewing distance and recovery after a connection interruption.
 

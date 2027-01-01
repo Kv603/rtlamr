@@ -18,7 +18,7 @@ function age(seconds) {
 function render() {
   if (kiosk) return kiosk.resize();
   if (!data) return;
-  const {live, averages, missing, begin, now, view} = data;
+  const {live, ted, averages, missing, begin, now, view} = data;
   const W = canvas.clientWidth, H = canvas.clientHeight, scale = devicePixelRatio || 1;
   canvas.width = W * scale;
   canvas.height = H * scale;
@@ -31,7 +31,9 @@ function render() {
   geometry = {left, right};
   const span = Math.max(now-begin, .001);
   const x = t => left + (right-left) * (t-begin)/span;
-  const peak = [...live, ...averages].reduce((v, r) => Math.max(v, r[2]), 0);
+  const traces = [live, ted ?? [], averages];
+  let peak = 0;
+  for (const trace of traces) for (const row of trace) peak = Math.max(peak, row[2]);
   const steps = Math.max(3, Math.min(8, Math.floor((bottom-top)/55)));
   const raw = (peak || 1) * 1.08 / steps;
   const unit = 10 ** Math.floor(Math.log10(raw));
@@ -72,14 +74,17 @@ function render() {
       ctx.fillText("No data", (x(a)+x(b))/2, (top+bottom)/2-6);
     }
   }
-  // Each live step shows the estimate at the end of the pair.
-  for (const trace of [live,averages]) {
+  const style = getComputedStyle(document.body);
+  const red = style.getPropertyValue("--red");
+  const blue = style.getPropertyValue("--ted");
+  const interval = style.getPropertyValue("--interval");
+  for (const trace of traces) {
     let prev;
     for (const [a,b,v,kind] of trace) {
       const dashed = kind === "idm";
-      const blue = dashed || (view === "overlay" && trace === averages);
-      ctx.strokeStyle = blue ? "#146b96" : "#d7293f";
-      ctx.lineWidth = kind === "live" ? 2 : 2.6;
+      const mean = dashed || (view === "overlay" && trace === averages);
+      ctx.strokeStyle = kind === "ted" ? blue : mean ? interval : red;
+      ctx.lineWidth = kind === "ted" ? 1.8 : kind === "live" ? 2 : 2.6;
       ctx.setLineDash(dashed ? [7,5] : kind === "held" ? [2,4] : []);
       ctx.beginPath();
       if (prev && prev.b === a && prev.kind === kind) ctx.moveTo(x(a),y(prev.v));
@@ -96,8 +101,8 @@ function render() {
     const t = Math.min(now-.000001, begin+(pos-left)*span/(right-left));
     line(pos,top,pos,bottom,"#526078");
     const info = [stamp(t)];
-    const labels = {live:"SCM+",held:"SCM+ held",idm:"IDM recovery",provisional:"Estimated",confirmed:"IDM confirmed"};
-    for (const trace of [live,averages]) {
+    const labels = {live:"SCM+",held:"SCM+ held",ted:"TED Pro",idm:"IDM recovery",provisional:"Estimated",confirmed:"IDM confirmed"};
+    for (const trace of traces) {
       const row = trace.find(([a,b]) => t>=a && t<b);
       if (row) info.push(labels[row[3]] + "   " + kw(row[2]) + " kW");
     }
@@ -140,6 +145,8 @@ function update() {
     latest.t == null ? "Waiting for live readings" : latest.source + " · " + stamp(latest.t) + " · " + age(latest.age) + " ago";
   for (const b of views) b.setAttribute("aria-pressed", String(b.dataset.view === view));
   document.body.classList.toggle("overlay",view === "overlay");
+  document.body.classList.toggle("with-ted", data.ted != null);
+  $("ted").hidden = data.ted == null;
   $("detail").hidden = view === "average";
   const seconds = data.scm.average_seconds;
   $("detail").textContent = "SCM+ · " + (seconds % 60 ? seconds + " s" : seconds / 60 + " min") + " rolling";
@@ -168,7 +175,7 @@ async function refresh() {
     // Kiosk views choose their data independently of the saved dashboard range.
     const query = new URLSearchParams(kiosk?.query ?? location.search);
     if (wall) query.set("view", "overlay");
-    query.delete("display");
+    if (kiosk) query.set("display", new URLSearchParams(location.search).get("display"));
     const result = await fetch("/api/graph?" + query, {signal:pending.signal});
     if (!result.ok) throw Error();
     const response = await result.json();

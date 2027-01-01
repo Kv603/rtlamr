@@ -18,9 +18,11 @@ export class MarbleFlow {
   wh = 1;
   rate = 0;
   position = 0;
+  rightTurns = 0;
   drops = [];
   start = 0;
   origin = 0;
+  rightOrigin = 0;
 
   read(latest, now) {
     this.advance(now);
@@ -30,6 +32,7 @@ export class MarbleFlow {
     this.kw = kw;
     this.start = now;
     this.origin = this.position;
+    this.rightOrigin = this.rightTurns;
     if (kw !== null) this.wh = denomination(kw, this.wh);
     this.rate = kw === null ? 0 : kw * 1000 / (3600 * this.wh);
   }
@@ -40,7 +43,10 @@ export class MarbleFlow {
     while (this.drops.length && this.drops[0].born <= oldest) this.drops.shift();
     if (!this.rate) return;
     const previous = this.position;
-    this.position = this.origin + (now - this.start) * this.rate;
+    const elapsed = now - this.start;
+    this.position = this.origin + elapsed * this.rate;
+    // One RPM per kW, independent of the energy assigned to each marble.
+    this.rightTurns = this.rightOrigin + elapsed * this.kw / 60;
     // A long pause in rendering must never create a backlog of drops.
     const first = Math.floor(Math.max(previous, this.position - DROP_SECONDS * this.rate)) + 1;
     for (let index = first; index <= this.position; index++) {

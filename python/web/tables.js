@@ -22,8 +22,18 @@ function receivedTime(epoch, today) {
   return stamp;
 }
 
+function messageLine(line) {
+  // Soft breaks keep the original JSON intact when selecting or copying it.
+  const text = document.createDocumentFragment();
+  for (const part of line.split(/(?<=,)/)) {
+    if (text.hasChildNodes()) text.append(document.createElement("wbr"));
+    text.append(part);
+  }
+  return text;
+}
+
 export function messageTable(id, messages, now) {
   const today = new Date(now * 1000).toDateString();
   table(id, ["Received", "Message", "Rejection reason"],
-    messages.map(r => [receivedTime(r.received, today), r.line, r.reason ?? ""]));
+    messages.map(r => [receivedTime(r.received, today), messageLine(r.line), r.reason ?? ""]));
 }

@@ -147,14 +147,15 @@ Restart the monitor. It polls immediately on a separate thread. Check **Meter re
 
 - The service reads instantaneous watts from `DashData/Now`. For example, `<DashData><Now>1487</Now></DashData>` gives 1.487 kW. A valid zero takes effect immediately. The SCM+ three-window rule applies only to counter readings.
 - A failed request or invalid response preserves the last good reading until it is two polling intervals old (60 seconds by default). The displays then fall back to current SCM+ power, including a held estimate. If both sources are unavailable, the displays show a dash and park the animations. A successful poll restores TED.
-- The graph API returns the selected reading in `latest` and the radio reading separately in `scm`. The live trace, peaks, energy totals, raw radio archive and IDM history stay independent of TED. The service keeps only the latest TED sample and poll status in memory.
+- **Live detail** and **Overlay** plot TED Pro in blue alongside the red rolling SCM+ estimate. Hover, tap or use the arrow keys to compare both readings. Each blue step starts at a successful poll and ends at the next reading or at expiry. Gaps in TED reception leave the line blank. The five-minute average, wall peaks, energy totals and IDM history still use radio data.
+- SQLite keeps successful TED samples for `retention_days`. History survives a restart, but the current display waits for a fresh poll before selecting TED again. The graph API returns the selected reading in `latest`, radio status in `scm`, SCM+ steps in `live` and TED Pro steps in `ted`. The `ted` field is `null` when the trace is disabled or the view omits it.
 - When MQTT is enabled, successful polls publish numeric kW to `power/kw/ted`. Failed polls send nothing on that topic. Queued readings expire after two polling intervals. `power/kw` continues publishing SCM+ estimates even while the displays show TED.
 
 ### Meter messages
 
 The bottom of `/stats.html` shows the latest IDM and SCM+ messages, newest first in each table. Both tables refresh every five seconds. Set `message_history_size` to a positive integer in the monitor TOML file to change the default of 10 rows per type. These recent lists stay in memory across reader reconnects and clear when the Python service restarts.
 
-Each row shows the local receipt time and the complete JSON line from rtlamr. Today's messages show only `hh:mm:ss` on a 24-hour clock. Earlier messages also show the date. Hover over a timestamp for the exact Unix time in seconds.
+Each row shows the local receipt time and the complete JSON line from rtlamr. Recent and archived messages wrap after commas so copying a line preserves its text. Today's messages show only `hh:mm:ss` on a 24-hour clock. Earlier messages also show the date. Hover over a timestamp for the exact Unix time in seconds.
 
 A red cell gives the reason for a rejection. Accepted messages have a blank reason, even if the service skipped individual IDM intervals. A suspected counter reset keeps its original rejection reason after a later reading confirms the reset. Lines without a recognizable IDM or SCM+ type count as discarded and have no table row.
 
@@ -208,6 +209,8 @@ Select **Marble Machine** beside **Printed City**, or open [http://127.0.0.1:808
 
 The hub shows the latest power in kW. The paddlewheel lifts one marble per scoop into the overhead pipe. Marbles fall through the pins into slots and return out of sight. The figures below the slots show the rate and energy per new marble. At 7.2 kW and 1 Wh each, two marbles fall every second. The animation estimates energy use from the selected power source between updates.
 
+- **Right-hand gears.** The large gear turns at one RPM per kW of live power. At 2.5 kW it turns at 2.5 RPM, and the smaller gear turns at 5 RPM in the opposite direction. This pair tracks power through changes in the energy per marble.
+- **Steel pins.** Each time the machine opens, five of the 26 pins are randomly chosen to be silver-colored steel. Marbles bounce slightly higher off those pins. Resizing keeps the same layout.
 - **Scale changes.** Above five drops per second, the machine increases the energy per marble in steps of 1, 2, 5, 10, 20, 50 Wh and so on. It switches back when the smaller step would give four or fewer drops per second. For example, 1 Wh switches to 2 Wh above 18 kW and returns at 14.4 kW or below. The wheel can slow down as demand rises when the scale changes.
 - **Stopped wheel.** A measured zero shows **0.0 kW** and resets the scale to 1 Wh. Waiting, stale or offline readings show a dash and retain the previous scale. In each case the wheel stops, the gears stay engaged and marbles already falling finish their paths. Motion resumes at the current rate without replaying missed drops.
 

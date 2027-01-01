@@ -28,7 +28,7 @@ def options(query):
     if view not in ("live", "average", "overlay"):
         view = "live"
     minutes = int(duration) if re.fullmatch("[0-9]{1,15}", duration) else 0
-    return view, minutes or 360
+    return view, minutes or 360, args.get("display", [""])[0]
 
 
 def complement(begin, end, segments):
@@ -42,11 +42,16 @@ def complement(begin, end, segments):
 
 
 def graph(m, now, query):
-    view, minutes = options(query)
+    view, minutes, display = options(query)
     with m.lock:
         earliest = m.one("""SELECT min(t) FROM (SELECT min(t) t FROM readings
                           UNION ALL SELECT min(end)-300 FROM intervals WHERE kwh IS NOT NULL)""")[0]
         begin = max(now - minutes * 60, m.cutoff(now))
+        ted_trace = None
+        if m.cfg["ted"]["enabled"] and view != "average" and display not in ("wall", "city", "marbles"):
+            ted_trace = m.ted_trace(begin, now)
+            if ted_trace:
+                earliest = min(earliest if earliest is not None else now, ted_trace[0][0])
         if earliest is not None:
             begin = max(begin, min(now, earliest))
         live = [[max(begin, a), b, kw, "held" if held else "live"]
@@ -84,9 +89,9 @@ def graph(m, now, query):
                 backfill.append([max(a, gaps[j][0]), min(b, gaps[j][1]), kw, "idm"])
                 j += 1
         averages = backfill
-    missing = list(complement(begin, now, sorted(live + averages)))
+    missing = list(complement(begin, now, sorted(live + averages + (ted_trace or []))))
     return dict(view=view, minutes=minutes, begin=begin, now=now, latest=latest, scm=scm,
-                live=live, averages=averages, missing=missing,
+                live=live, ted=ted_trace, averages=averages, missing=missing,
                 interval_end=interval_end, open_kwh=open_kwh,
                 completed=sum(r["kw"] is not None for r in rows), expected=expected)
 
