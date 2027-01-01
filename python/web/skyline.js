@@ -114,6 +114,81 @@ function sun(g, {x, y, position}) {
   }
 }
 
+// The far horizon, two high massifs and the lower, overlapping foothills.
+// Widely spaced shoulders and shallow saddles set the shape at skyline scale.
+const RIDGES = [
+  [252,247,239,242,249,239,227,222,231,249,252,244,237,239,225,220,231],
+  [283,269,258,249,237,224,220,211,195,189,192,203,208,206,220,238,248,
+    261,266,249,231,226,217,215,202,219,231,248,230,225,242,253,260],
+  [298,281,268,273,291,307,319,332,321,313,304,284,277,287,283,265,252]
+];
+
+export function ridgeProfile(layer, position) {
+  const heights = RIDGES[layer], spacing = WIDTH / (heights.length - 1);
+  const height = i => heights[Math.max(0, Math.min(heights.length - 1, i))];
+  const seed = 71*layer + 13*position;
+  const detail = t => {
+    const n = Math.floor(t), f = t-n;
+    return noise(seed+n)*(1-f) + noise(seed+n+1)*f - .5;
+  };
+  return Array.from({length:WIDTH/2+1}, (_, j) => {
+    const x = 2*j, i = Math.floor(x/spacing), t = x/spacing-i;
+    // Cubic interpolation keeps the crest continuous across the shoulders.
+    const a = height(i-1), b = height(i), c = height(i+1), d = height(i+2);
+    const y = b + .5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)));
+    return [x, y + 7*detail(x/22) + 3*detail(x/7) + 1.2*detail(x/2)];
+  });
+}
+
+function mountains(g, sky) {
+  const {lunar, position} = sky;
+  const ridges = lunar ? ["#425195","#242d65","#111c43"] : ["#592364","#381c55","#1d173c"];
+  const light = lunar ? "#abdcff" : "#ef96ad";
+  ridges.forEach((color, i) => {
+    const points = ridgeProfile(i, position);
+    g.save();
+    polygon(g, [[0,450], ...points, [WIDTH,450]], color);
+    g.clip();
+    // Haze separates successive ranges. The nearest ridge stays darkest.
+    const top = Math.min(...RIDGES[i]);
+    rect(g, 0, top-8, WIDTH, 160, gradient(g, top, top+118,
+      [light+(lunar ? "36" : "24"), color+"00", ridges[0]+"5c"]));
+    if (i === 1) mountainFaces(g, points, sky.x, light, ridges[2]);
+    g.beginPath();
+    for (const [x,y] of points) g.lineTo(x,y);
+    g.strokeStyle = light+(lunar ? "ad" : "66");
+    g.lineWidth = 2;
+    g.stroke();
+    g.restore();
+  });
+}
+
+function mountainFaces(g, points, sunX, light, shadow) {
+  // Unequal spurs divide the broad slopes into bowls. Each tapers into the
+  // nearer hills, with its illuminated side facing the sun or moon.
+  for (const [x, foot, width, depth] of [
+    [78,12,21,61], [152,86,54,84], [208,164,23,64], [236,138,81,105],
+    [270,238,37,118], [286,304,15,58], [310,410,53,123], [382,424,23,77],
+    [400,547,85,122], [604,534,46,81], [640,592,29,68], [690,561,90,123],
+    [716,674,22,67], [730,806,43,99], [774,890,31,86], [856,813,32,60]
+  ]) {
+    const y = points[x/2][1], dx = foot-x;
+    const shoulder = y+depth*.36;
+    for (const side of [-1,1]) {
+      const lit = (sunX-x)*side > 0;
+      const tone = lit ? light : shadow;
+      const spread = side*width;
+      g.beginPath();
+      g.moveTo(x,y-4);
+      g.bezierCurveTo(x+dx*.32,shoulder, x+dx*.4,shoulder+6, foot,y+depth);
+      g.bezierCurveTo(foot+spread,y+depth*.63, x+spread*.46,shoulder, x+spread,y-12);
+      g.closePath();
+      g.fillStyle = gradient(g,y,y+depth,[tone+(lit ? "31" : "80"),tone+(lit ? "13" : "38"),tone+"00"]);
+      g.fill();
+    }
+  }
+}
+
 function landscape(g, sky) {
   const {lunar, position} = sky;
   const colors = lunar ?
@@ -124,20 +199,7 @@ function landscape(g, sky) {
   if (lunar) moon(g, sky);
   else sun(g, sky);
 
-  const ridges = lunar ? ["#425195","#242d65","#111c43"] : ["#592364","#381c55","#1d173c"];
-  ridges.forEach((color, i) => {
-    const points = Array.from({length:33}, (_, j) =>
-      [30*j, 276+i*30+40*sin(j*.39+i)+57*noise(i*50+j+position*31)]);
-    polygon(g, [[0,450], ...points, [WIDTH,450]], color);
-    if (!lunar) return;
-    for (let j = 1; j < points.length; j++) {
-      const [a,b] = points[j-1], [x,y] = points[j];
-      if ((y-b)*(sky.x-x) < 0) {
-        polygon(g, [[a,b],[x,y],[(a+x)/2+9,b+20+noise(j*7)*47]], ["#98d0ff81","#7489df70","#4e69b057"][i]);
-      }
-      line(g, a, b, x, y, ["#abdcffad","#868ee98e","#4c80b25b"][i], 1.2);
-    }
-  });
+  mountains(g, sky);
   for (let i = 0; i < 65; i++) {
     const h = 45 + 105*noise(i+37);
     rect(g, 15*i, 444-h, 14+noise(i)*16, h, lunar ? "#0c1231" : "#161437");

@@ -1,6 +1,6 @@
 # Makerspace power monitor
 
-Run commands from `rtlamr/python`. The service needs Python 3.11+ with SQLite 3.31+ and otherwise uses the standard library. A live installation needs the Go reader from this checkout and one `rtl_tcp` server. No publisher is required.
+Run commands from `rtlamr/python`. The service needs Python 3.11+ with SQLite 3.31+. Only the optional [Emporia Vue integration](#optional-emporia-vue) needs an additional Python package. A live installation needs the Go reader from this checkout and one `rtl_tcp` server. No publisher is required.
 
 ## Try it without a radio
 
@@ -116,7 +116,7 @@ The graph updates every five seconds using local data. It shows browser-local ti
 
 ### Live power
 
-The dashboard shows SCM+ power by default. When [TED Pro](#optional-ted-pro) is enabled, all three graph views show TED Pro in blue and SCM+ in red above the graph. Each reading has its own timestamp and status. A dash replaces a stale or unavailable value. The wall display, Printed City and Marble Machine use fresh TED Pro readings when available and fall back to SCM+.
+The dashboard shows SCM+ power by default. With multiple sources, the readings above all three graph views match the line colors. [TED Pro](#optional-ted-pro) is blue, [Emporia Vue](#optional-emporia-vue) is purple and SCM+ is red. Each has its own timestamp and status. Only fresh, successful Emporia readings appear above the graph. The wall display, Printed City and Marble Machine use the first available live reading in this order — TED Pro, Emporia, then SCM+.
 
 Set `live_average_seconds = 300` in the monitor TOML file for a five-minute rolling average (the default). Use a positive whole number of seconds. The environment override is `AMR_LIVE_AVERAGE_SECONDS`, or `LIVE_AVERAGE_SECONDS` in the Compose `.env` file. Restart the service to apply changes. The same database works with a different window.
 
@@ -146,10 +146,44 @@ ted_password = "your-password"
 Restart the monitor. It polls immediately on a separate thread. Check **Meter reception** on [diagnostics](http://127.0.0.1:8080/stats.html) for the active source, latest TED reading, age and last poll result. Leave the URL empty or omit the section to turn polling off. Offline replay and the Windows radio test launcher skip TED polling.
 
 - The service reads instantaneous watts from `DashData/Now`. For example, `<DashData><Now>1487</Now></DashData>` gives 1.487 kW. A valid zero takes effect immediately. The SCM+ three-window rule applies only to counter readings.
-- A failed request or invalid response preserves the last good reading until it is two polling intervals old (60 seconds by default). The displays then fall back to current SCM+ power, including a held estimate. If both sources are unavailable, the displays show a dash and park the animations. A successful poll restores TED.
+- A failed request or invalid response preserves the last good reading until it is two polling intervals old (60 seconds by default). The displays then fall back to fresh Emporia power or the current SCM+ estimate, including a held estimate. If all sources are unavailable, the displays show a dash and park the animations. A successful poll restores TED.
 - **Live detail** and **Overlay** plot TED Pro in blue alongside the red rolling SCM+ estimate. Hover, tap or use the arrow keys to compare both readings. Each blue step starts at a successful poll and ends at the next reading or at expiry. Gaps in TED reception leave the line blank. The five-minute average, wall peaks, energy totals and IDM history still use radio data.
 - SQLite keeps successful TED samples for `retention_days`. History survives a restart, but the current display waits for a fresh poll before selecting TED again. The graph API returns the selected reading in `latest` and individual readings in `scm` and `ted_current`. The latter is `null` when TED is disabled. The graph steps are in `live` for SCM+ and `ted` for TED Pro. The `ted` field is `null` when the trace is disabled or the view omits it.
 - When MQTT is enabled, successful polls publish numeric kW to `power/kw/ted`. Failed polls send nothing on that topic. Queued readings expire after two polling intervals. `power/kw` continues publishing SCM+ estimates even while the displays show TED.
+
+### Optional Emporia Vue
+
+The monitor can read the aggregate **Mains** channel from the Emporia cloud using [PyEmVue](https://github.com/magico13/PyEmVue). Polling is off by default. To install the optional dependency on Linux, run these commands from `rtlamr/python`.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-emporia.txt
+```
+
+Run the monitor with `.venv/bin/python monitor.py --config config/site.toml`. On Windows, create the environment with `py -3 -m venv .venv` and use `.\.venv\Scripts\python.exe` for both installation and startup. For Docker Compose, set `INSTALL_PYEMVUE=1` in `.env` and run `docker compose up -d --build monitor` after configuring the service.
+
+Edit this section in the active monitor TOML file. Leave `device_id` empty to discover a single top-level Vue monitor. For multiple monitors, enter the desired monitor's serial number as a string.
+
+```toml
+[emporia]
+enabled = true
+interval_seconds = 60
+device_id = ""
+```
+
+Add both credentials at the top level of `secrets.toml` beside the active monitor configuration. Limit read access to the service account. Keep this file out of version control.
+
+```toml
+emporia_username = "your-account@example.org"
+emporia_password = "your-password"
+```
+
+Restart the monitor and check **Meter reception** on [diagnostics](http://127.0.0.1:8080/stats.html) for the last attempt and sample age. A missing package, invalid settings or a failed login leaves radio and TED collection running. Replay and the Windows radio test launcher skip cloud access.
+
+- Every 60 seconds by default, the monitor requests the [last completed minute](https://github.com/magico13/PyEmVue/blob/master/api_docs.md#get-device-usage-timeseries) in UTC. For example, a poll at 14:32:15 reads 14:31:00–14:32:00. Multiplying 0.04 kWh by 60 gives 2.4 kW. Changing the poll interval leaves the one-minute measurement window unchanged.
+- **Live detail** and **Overlay** draw a purple step over each measured minute. A measured zero is valid. Missing, incomplete, gap-filled or negative samples leave gaps. SQLite retains successful samples for `retention_days`. Five-minute consumption, peaks and energy totals still come from the radio.
+- The reading expires two poll intervals after the measured minute ends, with a minimum lifetime of two minutes. A failed poll never extends it. After a restart, the current readout waits for a new successful poll. The graph API returns the fresh reading in `emporia_current` and the measured steps in `emporia`. Each is `null` when unavailable.
+- With MQTT enabled, new readings publish kW to `power/kw/emporia`. A repeat poll of the same unchanged minute sends nothing. The SCM+ and TED topics remain independent.
 
 ### Meter messages
 
@@ -179,7 +213,7 @@ For a Raspberry Pi already running Chromium in kiosk mode, point the browser dir
 
 The wall layout fills the available window on load and refresh without scrolling. Chromium's kiosk settings handle the browser controls. In a regular tab, use **Full Screen** to hide them.
 
-- **Current power** uses fresh TED Pro readings when available and otherwise the rolling SCM+ estimate. A dash and a status message replace the value when the reading is stale or unavailable.
+- **Current power** uses fresh TED Pro readings, then Emporia, then the rolling SCM+ estimate. A dash and a status message replace the value when all readings are stale or unavailable.
 - **Average** is the dashed line. It weights each five-minute average by the time it covers inside the window, including measured zeroes and recovered history. The blue area shows the trend of those averages. Missing time and unfinished intervals contribute no weight.
 - **Live peak** is the highest rolling SCM+ estimate in the displayed range. The orange curve follows the highest estimates in each meter interval. Shorter surges can go undetected.
 - **Coverage** appears beneath a figure when history is short or readings are missing. Shading marks gaps in live readings. An IDM recovery can restore the blue area while the orange line stays broken.
@@ -191,8 +225,8 @@ Select **Printed City** beside **Full Screen**, or point the Chromium kiosk at [
 Read the skyline from left to right. The 12 finished lots cover the last hour, regardless of the dashboard range. The rightmost lot is the current five-minute print.
 
 - Each roof shows average kW. A gold light marks the highest rolling SCM+ estimate when it reaches or exceeds that average. Roofs, lights and the active print share a scale that adjusts to demand.
-- **Last 5 hours** shows the kWh used in the five hours leading up to the calculation. Printed City calculates it when opened and again at the top of each local hour. For example, opening at 14:37 shows 09:37–14:37. At 15:00 the window changes to 10:00–15:00.
-- The total uses IDM-confirmed and provisional five-minute intervals, prorating the first interval when necessary. Original SCM+ counter changes cover any remaining time, including the open interval. **Partial** flags gaps in the available history. A dash means no energy measurements are available. Live TED Pro and rolling or held SCM+ power estimates do not contribute to the total.
+- **Last 5 hours** shows the total kWh to one decimal place. Printed City calculates it when opened and again at the top of each local hour. For example, opening at 14:37 shows 09:37–14:37. At 15:00 the window changes to 10:00–15:00.
+- The total uses IDM-confirmed and provisional five-minute intervals, prorating the first interval when necessary. Original SCM+ counter changes cover any remaining time, including the open interval. **Partial** flags gaps in the available history. A dash means no energy measurements are available. Live TED Pro, Emporia and rolling or held SCM+ power estimates do not contribute to the total.
 - The nozzle follows the perimeter of the current level. It grows smoothly along the side walls and appears 20% larger at the front than at the back. Higher live power speeds up each lap. Only new SCM+ energy in the current five-minute interval adds floors.
 - When printing begins, the city averages the previous hour’s available five-minute readings, including zeroes and recovered intervals. It uses a 2.5 kW reference for staging if the hour is empty or entirely zero. Each print keeps its reference through resizes and late IDM corrections.
 - The clock tower starts with a wide base and narrows at 48% of a typical interval’s energy. For example, at a 2.5 kW reference, the tower starts above 100 Wh. Each landmark follows its own outline. When a print moves into history, the complete landmark fits the recorded height, even if only its base was printed.
@@ -203,7 +237,7 @@ One random building in each group of three is a Manchester landmark. Look for Ci
 
 Only buildings with positive height count. A late reading that fills a gap takes the next turn. Each building keeps its design as it grows and moves into history. Reopening Printed City starts a new sequence.
 
-The kiosk's local hour at launch sets the sky. The sun appears from 06:00 through 17:59 and the lunar landscape from 18:00 through 05:59. The position varies slightly between launches to distribute bright areas. Reload or reopen the city to select a new sky. A running session keeps its sky through clock changes and reconnections.
+The kiosk's local hour at launch sets the sky. The sun appears from 06:00 through 17:59 and the lunar landscape from 18:00 through 05:59. Both light the rounded summits and overlapping foothills behind the skyline. The position varies slightly between launches to distribute bright areas. Reload or reopen the city to select a new sky. A running session keeps its sky through clock changes and reconnections.
 
 ### Marble Machine
 
@@ -234,7 +268,7 @@ The example disables all four publishers. **An omitted section or an enabled des
 
 | Section | Required for sending | Format |
 | --- | --- | --- |
-| `mqtt` | Broker host, port, TLS switch, `mqtt_username`, `mqtt_password` | `power/kw` carries rolling SCM+ kW, including held values and confirmed zeroes. `power/kw/ted` carries instantaneous TED kW when configured. `power/kwh` is sent once for the latest completed usable interval. No historical replay or corrections. |
+| `mqtt` | Broker host, port, TLS switch, `mqtt_username`, `mqtt_password` | `power/kw` carries rolling SCM+ kW, including held values and confirmed zeroes. `power/kw/ted` carries instantaneous TED kW and `power/kw/emporia` carries one-minute Mains kW when available. `power/kwh` is sent once for the latest completed usable interval. No historical replay or corrections. |
 | `influx` | Same MQTT broker settings and credentials, independent of `mqtt.enabled` | `timeseries/power` carries only `power,where=psnh,type=amr kwh=0.10,kw=1.20 1767225900000000000` for the example ending 2026-01-01 00:05 UTC. |
 | `iotplotter` | Feed ID and `iotplotter_key` | [HTTPS API](https://iotplotter.com/docs/). Automatic mode uses epoch,metric,value CSV for one interval and timestamped JSON for multiple intervals. Metrics are `Consumption`, `kWh`, `kW`, `SecondsSinceLast`. |
 | `thingspeak` | Channel ID and `thingspeak_key` | [HTTPS bulk JSON](https://www.mathworks.com/help/thingspeak/bulkwritejsondata.html) with unique UTC `created_at`. Fields 1–4 hold raw count, kWh, kW and longest reception gap in seconds. |

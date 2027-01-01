@@ -37,6 +37,16 @@ Headless Edge used synthetic readings from a loopback monitor with in-memory sto
 | Compare current power above all three graphs | TED Pro stayed blue and SCM+ stayed red, matching their lines. Both showed independent ages. A zero stayed visible, a held estimate was labeled, and a stale source cleared its own value. Disabling TED restored the single SCM+ reading. |
 | Inspect recent IDM and SCM+ messages at widths from 320 to 1280 pixels | All soft wraps followed commas. Selecting a full message preserved the original text. Both samples fit without horizontal scrolling. HTML-like text stayed literal. |
 
+## Emporia Vue
+
+On Windows, `python3 -m unittest discover -s tests` and `node --test tests/*.test.mjs` passed all 88 Python and 37 JavaScript tests. The Emporia tests use simulated PyEmVue clients and temporary SQLite databases. They cover account and device selection, incomplete readings, authentication and request failures, recovery, stale data, source priority, MQTT expiry, retention and isolation from radio energy calculations.
+
+Separately, PyEmVue 0.19.3 parsed simulated V1 device and usage responses. A top-level monitor with a child panel returned a single Mains value of 0.04 kWh for 00:00–00:01 UTC. The monitor reported 2.4 kW. No live account or cloud login was used.
+
+Headless Edge showed purple Emporia, blue TED Pro and red SCM+ readings with matching lines, keys and a shared tooltip. The layout fit widths from 320 to 1920 pixels. The average view kept the readouts and omitted the live lines. Disabling TED selected Emporia on the wall display. With neither optional source, only SCM+ remained.
+
+For a live installation, compare the same completed minute in the Emporia app and the dashboard. Check the minute end and poll status in diagnostics. Confirm that a failed poll leaves the timestamp intact, expiry removes the live reading, and the next valid minute restores it.
+
 ## Wall display
 
 Run `node --test tests/wall.test.mjs` from `python` for the chart calculations. All eight tests passed using Node 24. The monitor itself needs no Node installation.
@@ -63,7 +73,8 @@ Desktop checks used Chromium-based Edge on Windows, an in-memory Python replay o
 | --- | --- |
 | Load `/?display=city` at 1920 × 1080 and 1280 × 720 | The view filled the window without scrollbars. The printer layer updated about 30 times per second in a short 1080p desktop sample. |
 | Open from a 47-minute overlay | The city requested a 65-minute overlay to cover the last 12 completed intervals and current print. Dashboard and Back restored the original range. Re-entry left one refresh loop. Denied full screen kept the city usable. |
-| Start just before the hour and advance a simulated browser clock | Five hours at 1.2 kW showed 6.000 kWh. The five-second requests skipped the total. The next hour requested one, and resizing preserved it. A failed hourly request retried on reconnect. Zero and missing readings displayed differently. |
+| Start just before the hour and advance a simulated browser clock | Five hours at 1.2 kW showed 6.0 kWh. The five-second requests skipped the total. At the hour, a partial 12.456 kWh showed 12.5 kWh. A failed hourly request retried on reconnect. Zero showed 0.0 kWh and missing data showed a dash. |
+| Inspect sunlit and moonlit scenes with Emporia selected | Three overlapping ridges with rounded summits framed the city in both palettes. The Emporia power label and five-hour total stayed clear of the ridge line at 960 × 540. |
 | Vary the local launch hour | The day and night choices changed at 06:00 and 18:00. A 17:59 launch kept its sun through an outage past 18:00. Reloading selected the moon. |
 | Supply zero, a gap and a late average | The zero platform and missing barrier were distinct. A recovered 4.8 kW average replaced the barrier with a striped tower without a peak. |
 | Repeat a report, lower power, then simulate stale data | The repeated response left energy unchanged. After three minutes at 7.2 kW and another minute at 3 kW the print rose from 0.360 to 0.410 kWh. Stale data cleared power and stopped the nozzle. |

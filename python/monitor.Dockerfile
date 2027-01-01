@@ -9,6 +9,9 @@ RUN if [ "$TARGETARCH" = arm ]; then export GOARM="${TARGETVARIANT#v}"; fi && \
 
 FROM python:3.13-slim-trixie
 WORKDIR /app
+ARG INSTALL_PYEMVUE=0
+COPY python/requirements-emporia.txt ./
+RUN if [ "$INSTALL_PYEMVUE" = "1" ]; then pip install --no-cache-dir -r requirements-emporia.txt; fi
 COPY --from=builder /out/rtlamr /usr/local/bin/rtlamr
 COPY python/monitor.py ./
 COPY python/amr ./amr/

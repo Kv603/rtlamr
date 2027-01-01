@@ -14,6 +14,7 @@
 !scmplus/**
 !vendor/**
 !python/monitor.py
+!python/requirements-emporia.txt
 !python/amr/*.py
 !python/web/*.html
 !python/web/*.css

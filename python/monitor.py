@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 
-from amr import ted
+from amr import emporia, ted
 from amr.publish import Publisher, Transport
 from amr.reader import Supervisor, replay
 from amr.settings import load
@@ -51,11 +51,12 @@ def serve(cfg, keys, replay_path=None):
                         monitor.tick(clock())
                 else:
                     workers = Publisher(monitor, Transport(cfg, keys)).start(stop)
-                    if cfg["ted"]["enabled"]:
-                        reader = threading.Thread(target=ted.run, args=(monitor, keys, stop),
-                                                  daemon=True, name="ted")
-                        reader.start()
-                        workers.append(reader)
+                    for name, source in (("ted", ted), ("emporia", emporia)):
+                        if cfg[name]["enabled"]:
+                            reader = threading.Thread(target=source.run, args=(monitor, keys, stop),
+                                                      daemon=True, name=name)
+                            reader.start()
+                            workers.append(reader)
                     Supervisor(monitor, stop).run()
             finally:
                 stop.set()

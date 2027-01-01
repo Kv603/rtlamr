@@ -1,13 +1,35 @@
 // Run with node --test tests/city.test.mjs. No browser or network required.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cityFrame, createBuildingPicker, launchSky, millisecondsToHour} from "../web/city.js";
-import {headPosition, LANDMARKS, printSections} from "../web/skyline.js";
+import {cityEnergyLabel, cityFrame, createBuildingPicker, launchSky, millisecondsToHour} from "../web/city.js";
+import {headPosition, LANDMARKS, printSections, ridgeProfile} from "../web/skyline.js";
 
 const sample = {
   now:4143+120, interval_end:4143, live:[], averages:[]
 };
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected) < 1e-9, String(actual));
+
+test("the five-hour readout uses one decimal without rounding the underlying energy", () => {
+  assert.equal(cityEnergyLabel(12.456), "12.5 kWh");
+  assert.equal(cityEnergyLabel(6), "6.0 kWh");
+  assert.equal(cityEnergyLabel(0), "0.0 kWh");
+  assert.equal(cityEnergyLabel(null), "— kWh");
+});
+
+test("mountain profiles stay continuous across the canvas and clear the readouts", () => {
+  for (let position = 0; position < 12; position++) {
+    for (let layer = 0; layer < 3; layer++) {
+      const points = ridgeProfile(layer, position);
+      assert.deepEqual(points, ridgeProfile(layer, position));
+      assert.equal(points[0][0], 0);
+      assert.equal(points.at(-1)[0], 960);
+      points.forEach(([x,y], i) => {
+        assert.ok(y > 160 && y < 400);
+        if (i) assert.ok(x > points[i-1][0] && Math.abs(y - points[i-1][1]) < 6);
+      });
+    }
+  }
+});
 
 test("the energy refresh follows the local hour regardless of launch time or meter phase", () => {
   const delay = (h, m, s, ms) => millisecondsToHour(new Date(2027, 0, 1, h, m, s, ms));

@@ -35,6 +35,13 @@ network_timeout = 8
 url = ""
 interval_seconds = 30
 
+[emporia]
+# Requires PyEmVue and emporia_username / emporia_password in secrets.toml.
+enabled = false
+interval_seconds = 60
+# Optional Vue monitor serial. Leave empty to discover a single main monitor.
+device_id = ""
+
 [mqtt]
 enabled = false
 host = "localhost"
