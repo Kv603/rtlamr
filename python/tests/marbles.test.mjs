@@ -54,6 +54,22 @@ test("shifting scale preserves wheel phase and the marbles already falling", () 
   assert.deepEqual(flow.drops.map(d => [d.index,d.born,d.wh]), [[1,.5,1],[2,.875,2]]);
 });
 
+test("the right gear turns once per kW per minute across polls, scale changes and stops", () => {
+  const flow = running(2.5);
+  flow.read(reading(2.5), 12);
+  assert.equal(flow.rightTurns, .5);
+  flow.read(reading(30), 60);
+  assert.equal(flow.rightTurns, 2.5);
+  assert.equal(flow.wh, 2);
+  flow.read(reading(0), 61);
+  assert.equal(flow.rightTurns, 3);
+  flow.read(null, 75);
+  flow.read(reading(1.5), 130);
+  assert.equal(flow.rightTurns, 3);
+  flow.advance(140);
+  assert.equal(flow.rightTurns, 3.25);
+});
+
 test("zero drains the pins, stops the drive and resets the scale", () => {
   const flow = running(36);
   flow.read(reading(0), 1);
@@ -105,13 +121,33 @@ test("each route hits the first pin, bounces and ends between the slot dividers"
   }
 });
 
+test("five distinct steel pins per board change only the rebound after contact", () => {
+  const first = art.createPins(() => 0), last = art.createPins(() => .999);
+  for (const pins of [first, last]) {
+    const all = pins.flatMap(row => [...row.values()]);
+    assert.equal(all.length, 26);
+    assert.equal(all.filter(pin => pin.steel).length, 5);
+  }
+  assert.equal(first[0].get(687).steel, true);
+  assert.equal(last[0].get(687).steel, false);
+  const steel = art.dropPosition(0, .36, first), brass = art.dropPosition(0, .36, last);
+  assert.equal(steel[0], brass[0]);
+  assert.ok(steel[1] < brass[1]);
+  assert.deepEqual(brass, art.dropPosition(0, .36));
+  for (const age of [.3, .5, .6, 2.5]) {
+    assert.deepEqual(art.dropPosition(0, age, first), art.dropPosition(0, age, last));
+  }
+});
+
 test("successive marbles clear each other at five drops per second", () => {
-  for (let n = 1; n <= 10; n++) {
-    for (let frame = 0; frame < 144; frame++) {
-      const age = frame / 60;
-      const [x,y] = art.dropPosition(n, age+.2);
-      const [a,b] = art.dropPosition(n+1, age);
-      assert.ok(Math.hypot(x-a,y-b) >= 24, "overlap on route " + n + " at " + age);
+  for (const pins of [undefined, art.createPins(() => .24), art.createPins(() => .55)]) {
+    for (let n = 1; n <= 10; n++) {
+      for (let frame = 0; frame < 144; frame++) {
+        const age = frame / 60;
+        const [x,y] = art.dropPosition(n, age+.2, pins);
+        const [a,b] = art.dropPosition(n+1, age, pins);
+        assert.ok(Math.hypot(x-a,y-b) >= 24, "overlap on route " + n + " at " + age);
+      }
     }
   }
 });

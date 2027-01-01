@@ -9,7 +9,9 @@ h1 { font-size:clamp(19px,2.1vw,30px); text-align:center; letter-spacing:-.045em
 a { text-decoration:none; color:var(--muted); justify-self:end; font-weight:550; white-space:nowrap }
 a:hover { color:var(--red); text-decoration:underline }
 a span { margin-left:4px; font-size:16px }
-.dashboard { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh }
+.dashboard { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;
+  --ted:#245ae1; --interval:var(--blue) }
+.dashboard.with-ted { --interval:#087d6b }
 .dashboard main { padding:clamp(18px,4vh,44px) 4vw 24px; flex:1; display:flex; flex-direction:column }
 .toolbar, footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:20px }
 .reading { display:flex; align-items:baseline; gap:8px }
@@ -39,9 +41,10 @@ footer { padding-top:18px; border-top:1px solid var(--border) }
 .legend { display:flex; flex-wrap:wrap; gap:12px 24px }
 .legend span::before { content:""; display:inline-block; width:22px; border-top:3px solid var(--red);
   vertical-align:4px; margin-right:8px }
-.overlay #mean::before { border-color:var(--blue) }
+#ted::before { border-color:var(--ted) }
+.overlay #mean::before { border-color:var(--interval) }
 #held::before { border-top-style:dotted }
-#backfill::before { border-top:3px dashed var(--blue) }
+#backfill::before { border-top:3px dashed var(--interval) }
 #blank::before { width:16px; height:12px; background:#e9edf3; border:none; vertical-align:-1px }
 .stats { background:#f7f8fa }
 .stats header { background:white }
@@ -55,12 +58,12 @@ dt, th { font-weight:500; color:var(--muted) }
 dd { text-align:right; margin:0; overflow-wrap:anywhere }
 table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; white-space:nowrap }
 td, th { padding:8px 12px 8px 0; border-bottom:1px solid #edf0f4 }
-.messages { table-layout:fixed; white-space:normal; overflow-wrap:anywhere }
+.messages { white-space:normal; overflow-wrap:anywhere }
 .messages th:first-child { width:84px }
 .messages th:last-child { width:190px }
 .messages td { vertical-align:top; line-height:1.5 }
 .messages time { font-size:11px; white-space:pre-line }
-.messages td:nth-child(2) { white-space:pre-wrap; font:12px/1.5 ui-monospace,Consolas,monospace }
+.messages td:nth-child(2) { white-space:pre; overflow-wrap:normal; font:12px/1.5 ui-monospace,Consolas,monospace }
 .messages :is(th,td):last-child { padding-inline:8px }
 .messages td:last-child:not(:empty) { background:var(--red); color:white; font-weight:550 }
 .archive-link, .pages a, #refresh { color:var(--blue) }
@@ -95,6 +98,15 @@ summary { cursor:pointer; color:#192436 }
   .legend { gap:12px }
   #range { gap:6px }
   button, input, select { padding:8px }
+}
+@media (max-width:600px) {
+  /* Give each JSON line the full width below its timestamp and rejection. */
+  .messages { display:block }
+  .messages tr { display:grid; grid-template-columns:80px 1fr; align-items:center }
+  .messages tr:first-child { position:absolute; clip-path:inset(50%) }
+  .messages td { border:0; padding-block:4px }
+  .messages td:nth-child(2) { grid-area:2 / 1 / 3 / -1; overflow-x:auto; padding:4px 0 10px;
+    border-bottom:1px solid #edf0f4; font-size:clamp(10px,2.9vw,12px) }
 }
 
 /* Full-window displays. Let the plot shrink before clipping labels. */

@@ -5,9 +5,30 @@ const ROUTES = ["LLLRRLR", "RRRLRRL", "LRLLRLR", "RLRRLLR", "LLLLRLR",
                 "RRRLRLL", "LRRLLLR", "RLLRRRL", "LLRRLRR", "RRLRLRR"];
 export const DROP_SECONDS = 2.6;
 
-// Each hop follows a parabola between two contacts. The final hop clears
+// The artwork and every marble (including its trail) share one set of pins.
+export function createPins(random = Math.random) {
+  const rows = [], pool = [];
+  for (let row = 0; row < 7; row++) {
+    const pins = new Map();
+    for (let j = -row; j <= row; j += 2) {
+      if (Math.abs(j) > 5) continue;
+      const pin = {x:OUTLET + j*39, y:101 + row*43, steel:false};
+      pins.set(pin.x, pin);
+      pool.push(pin);
+    }
+    rows.push(pins);
+  }
+  const count = Math.round(pool.length / 5);
+  for (let i = 0; i < count; i++) {
+    const [pin] = pool.splice(Math.floor(random() * pool.length), 1);
+    pin.steel = true;
+  }
+  return rows;
+}
+
+// Each hop travels between two contacts. The final hop clears
 // the divider, then the marble drops behind the lip of the collection slot.
-export function dropPosition(index, age) {
+export function dropPosition(index, age, pins) {
   if (age < .3) return [OUTLET, -15 + 200*age + 400*age*age];
   const route = ROUTES[index % ROUTES.length];
   let x = OUTLET;
@@ -16,8 +37,10 @@ export function dropPosition(index, age) {
     const t = (age - .3) / .3 - row;
     if (t < 1) {
       const y = 81 + 43*row;
-      // Limit the arc so two marbles 0.2 s apart clear one another on a reversal.
-      return [x + dx*t, y + (row === 6 ? 56 : 43)*t - 75*t*(1-t)];
+      // Blend the extra lift back into the arc by mid-hop. This preserves
+      // clearance on reversals even when marbles arrive 0.2 seconds apart.
+      const lift = pins?.[row].get(x).steel ? 30*t*Math.max(0, 1-2*t)**2 : 0;
+      return [x + dx*t, y + (row === 6 ? 56 : 43)*t - 75*t*(1-t) - lift];
     }
     x += dx;
   }
@@ -28,6 +51,7 @@ const {PI, sin, cos, sqrt} = Math;
 const TURN = 2 * PI, CX = 224, CY = 278, LIFT = 156;
 const COLORS = ["#ff6179", "#52ffe3", "#ffa532", "#8baaff"];
 const BRASS = ["#ffeba2", "#e4a55e", "#934420", "#ffcd74"];
+const STEEL = ["#ffffff", "#c9d9e9", "#52687f", "#e4f2ff"];
 const MOUTH = [CX - LIFT / Math.SQRT2, CY - LIFT / Math.SQRT2];
 
 function gradient(g, x, y, dx, dy, colors = BRASS) {
@@ -147,19 +171,17 @@ function dial(g) {
   }
 }
 
-function board(g) {
+function board(g, pins) {
   g.fillStyle = gradient(g,0,0,870,480,["#041e25","#0e4348","#06192c"]);
   g.fillRect(0,0,960,540);
   for (let x = 0; x < 1290; x += 14) line(g,x,0,x-310,540,"#81efe608",2);
   glow(g,692,207,315,"#159e8960");
   glow(g,CX,CY,260,"#01857342");
-  for (let row = 0; row < 7; row++) {
-    for (let j = -row; j <= row; j += 2) {
-      if (Math.abs(j) > 5) continue;
-      const x = OUTLET + j*39, y = 101 + row*43;
+  for (const row of pins) {
+    for (const {x,y,steel} of row.values()) {
       disk(g,x,y+4,9,"#031923");
-      disk(g,x,y,8,gradient(g,x,y-8,0,16));
-      disk(g,x-1,y-2,3,"#ffe6a8");
+      disk(g,x,y,8,gradient(g,x,y-8,0,16,steel ? STEEL : BRASS));
+      disk(g,x-1,y-2,3,steel ? "#ffffff" : "#ffe6a8");
     }
   }
   for (const side of [-1,1]) {
@@ -239,12 +261,12 @@ function lift(position, drawBall) {
   }
 }
 
-function falling(g, drop, now, drawBall) {
+function falling(g, drop, now, drawBall, pins) {
   const age = now - drop.born, color = COLORS[drop.index % COLORS.length];
-  const [x,y] = dropPosition(drop.index,age);
+  const [x,y] = dropPosition(drop.index,age,pins);
   if (age >= .3 && age < 2.4) {
     for (let j = 5; j > 0; j--) {
-      const [px,py] = dropPosition(drop.index,age-j*.017);
+      const [px,py] = dropPosition(drop.index,age-j*.017,pins);
       disk(g,px,py,11-j*1.4,color+"60");
     }
     const contact = (age/.3) % 1;
@@ -255,6 +277,7 @@ function falling(g, drop, now, drawBall) {
 
 export function createMachine(canvas) {
   const g = canvas.getContext("2d");
+  const pins = createPins();
   let background, hub, gears, balls;
 
   function resize() {
@@ -278,14 +301,14 @@ export function createMachine(canvas) {
       paint(ctx);
       return image;
     }
-    background = layer(960,540,board);
+    background = layer(960,540,ctx => board(ctx,pins));
     hub = layer(246,246,dial,true);
     balls = COLORS.map(color => layer(64,64,ctx => marble(ctx,color),true));
     gears = [];
-    function add(x, y, teeth, speed, offset) {
+    function add(x, y, teeth, drive, speed, offset) {
       const size = teeth*8 + 20;
       const image = layer(size,size,ctx => gear(ctx,teeth),true);
-      const part = {x,y,teeth,speed,offset,size,image};
+      const part = {x,y,teeth,drive,speed,offset,size,image};
       gears.push(part);
       return part;
     }
@@ -295,12 +318,12 @@ export function createMachine(canvas) {
       const axis = Math.atan2(dy,dx), ratio = parent.teeth/teeth;
       // Place a gap opposite the driving tooth, then counter-rotate.
       const offset = axis + PI + PI/teeth - ratio*(parent.offset-axis);
-      return add(parent.x+dx, parent.y+dy, teeth, -ratio*parent.speed, offset);
+      return add(parent.x+dx, parent.y+dy, teeth, parent.drive, -ratio*parent.speed, offset);
     }
-    const wheel = add(CX,CY,48,1,0);
+    const wheel = add(CX,CY,48,"position",1/12,0);
     const pinion = mesh(wheel,18,-154);
     mesh(mesh(pinion,10,-56),7,8);
-    const right = add(766+sqrt(96**2-47**2),103,16,-3,0);
+    const right = add(766+sqrt(96**2-47**2),103,16,"rightTurns",-1,0);
     mesh(right,8,-47,-1);
     return true;
   }
@@ -311,11 +334,10 @@ export function createMachine(canvas) {
   function draw(flow, now) {
     if (!background) return;
     g.drawImage(background,0,0,960,540);
-    const angle = flow.position * TURN / 12;
-    for (const {x,y,offset,speed,image,size} of gears) {
+    for (const {x,y,drive,offset,speed,image,size} of gears) {
       g.save();
       g.translate(x,y);
-      g.rotate(offset + speed*angle);
+      g.rotate(offset + speed*flow[drive]*TURN);
       g.drawImage(image,-size/2,-size/2,size,size);
       g.restore();
     }
