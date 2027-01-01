@@ -30,6 +30,11 @@ max_delay_seconds = 30
 confirmation_seconds = 900
 network_timeout = 8
 
+[ted]
+# Set the full HTTP(S) DashData URL to enable TED Pro. Credentials go in secrets.toml.
+url = ""
+interval_seconds = 30
+
 [mqtt]
 enabled = false
 host = "localhost"

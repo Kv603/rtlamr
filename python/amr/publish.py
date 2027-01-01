@@ -154,6 +154,7 @@ class Publisher:
                 except queue.Empty:
                     return False
                 if ((topic == "power/kw" and now - t >= m.timeout)
+                        or (topic == "power/kw/ted" and now - t >= m.ted_timeout)
                         or (topic == "power/kwh" and m.floor(now) != t)):
                     m.counts["mqtt_dropped"] += 1
                     return True

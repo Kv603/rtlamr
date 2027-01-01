@@ -7,6 +7,8 @@ import re
 import sys
 import tomllib
 
+from . import ted
+
 
 def configure_publishers(cfg, source, replay):
     """A bad optional destination must never take down collection or another target."""
@@ -110,4 +112,5 @@ def load(path, replay=False):
         raise ValueError("A persistent database path is required")
 
     keys = configure_publishers(cfg, path.with_name("secrets.toml"), replay)
+    ted.configure(cfg, keys, replay)
     return cfg, keys

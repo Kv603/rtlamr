@@ -116,6 +116,8 @@ The graph updates every five seconds using local data. It shows browser-local ti
 
 ### Live power
 
+The dashboard, wall display, Printed City and Marble Machine show the active source. By default they use SCM+. A configured [TED Pro](#optional-ted-pro) takes precedence when its reading is fresh.
+
 Set `live_average_seconds = 300` in the monitor TOML file for a five-minute rolling average (the default). Use a positive whole number of seconds. The environment override is `AMR_LIVE_AVERAGE_SECONDS`, or `LIVE_AVERAGE_SECONDS` in the Compose `.env` file. Restart the service to apply changes. The same database works with a different window.
 
 Each accepted SCM+ reading ends a new window. The mean weights each pair's kW by the seconds it covers, counting only the overlapping portion of the oldest pair. During startup the mean uses the time observed so far. Unchanged counters still contribute elapsed time.
@@ -123,6 +125,30 @@ Each accepted SCM+ reading ends a new window. The mean weights each pair's kW by
 - **Held** means the whole rolling window was flat. The last positive estimate stays visible, with a dotted line on the graph. Without a prior positive estimate the display shows **Waiting**.
 - **Zero** requires fresh SCM+ readings showing an unchanged counter for three full windows since the last increase or baseline (15 minutes by default). An increase immediately resumes the rolling calculation. Silence makes the reading stale. A timeout, reader restart or confirmed reset starts a new baseline.
 - **Historical consumption** stays on fixed five-minute boundaries. Provisional energy uses the original SCM+ pairs. Valid IDM intervals replace estimates, including with measured zeroes. Held power never adds to energy totals.
+
+### Optional TED Pro
+
+To enable polling, edit the `[ted]` section in your monitor TOML file. Replace the example URL with the full HTTP or HTTPS URL that returns your device’s DashData XML. Use a positive interval in seconds. The default is 30.
+
+```toml
+[ted]
+url = "http://ted.example.org/DashData"
+interval_seconds = 30
+```
+
+For HTTP Basic authentication, add both entries to `secrets.toml` beside the monitor configuration. Omit both for a device that requires no login. Keep credentials out of the URL. Use HTTPS when supported and restrict HTTP to a trusted network.
+
+```toml
+ted_username = "your-username"
+ted_password = "your-password"
+```
+
+Restart the monitor. It polls immediately on a separate thread. Check **Meter reception** on [diagnostics](http://127.0.0.1:8080/stats.html) for the active source, latest TED reading, age and last poll result. Leave the URL empty or omit the section to turn polling off. Offline replay and the Windows radio test launcher skip TED polling.
+
+- The service reads instantaneous watts from `DashData/Now`. For example, `<DashData><Now>1487</Now></DashData>` gives 1.487 kW. A valid zero takes effect immediately. The SCM+ three-window rule applies only to counter readings.
+- A failed request or invalid response preserves the last good reading until it is two polling intervals old (60 seconds by default). The displays then fall back to current SCM+ power, including a held estimate. If both sources are unavailable, the displays show a dash and park the animations. A successful poll restores TED.
+- The graph API returns the selected reading in `latest` and the radio reading separately in `scm`. The live trace, peaks, energy totals, raw radio archive and IDM history stay independent of TED. The service keeps only the latest TED sample and poll status in memory.
+- When MQTT is enabled, successful polls publish numeric kW to `power/kw/ted`. Failed polls send nothing on that topic. Queued readings expire after two polling intervals. `power/kw` continues publishing SCM+ estimates even while the displays show TED.
 
 ### Meter messages
 
@@ -152,7 +178,7 @@ For a Raspberry Pi already running Chromium in kiosk mode, point the browser dir
 
 The wall layout fills the available window on load and refresh without scrolling. Chromium's kiosk settings handle the browser controls. In a regular tab, use **Full Screen** to hide them.
 
-- **Current power** is the rolling SCM+ estimate. A dash and a status message replace the value when the reading is stale or unavailable.
+- **Current power** uses fresh TED Pro readings when available and otherwise the rolling SCM+ estimate. A dash and a status message replace the value when the reading is stale or unavailable.
 - **Average** is the dashed line. It weights each five-minute average by the time it covers inside the window, including measured zeroes and recovered history. The blue area shows the trend of those averages. Missing time and unfinished intervals contribute no weight.
 - **Live peak** is the highest rolling SCM+ estimate in the displayed range. The orange curve follows the highest estimates in each meter interval. Shorter surges can go undetected.
 - **Coverage** appears beneath a figure when history is short or readings are missing. Shading marks gaps in live readings. An IDM recovery can restore the blue area while the orange line stays broken.
@@ -164,7 +190,9 @@ Select **Printed City** beside **Full Screen**, or point the Chromium kiosk at [
 Read the skyline from left to right. The 12 finished lots cover the last hour, regardless of the dashboard range. The rightmost lot is the current five-minute print.
 
 - Each roof shows average kW. A gold light marks the highest rolling SCM+ estimate when it reaches or exceeds that average. Roofs, lights and the active print share a scale that adjusts to demand.
-- The mint tower grows with measured energy. The nozzle sweeps faster at higher power, but only new energy adds floors. **Energy so far** shows kWh recorded in the open interval. A dash means no measurement is available yet.
+- The nozzle follows the perimeter of the current level. It grows smoothly along the side walls and appears 20% larger at the front than at the back. Higher live power speeds up each lap. Only new SCM+ energy adds floors. **Energy so far** shows kWh recorded in the open interval.
+- When printing begins, the city averages the previous hour’s available five-minute readings, including zeroes and recovered intervals. It uses a 2.5 kW reference for staging if the hour is empty or entirely zero. Each print keeps its reference through resizes and late IDM corrections.
+- The clock tower starts with a wide base and narrows at 48% of a typical interval’s energy. For example, at a 2.5 kW reference, the tower starts above 100 Wh. Each landmark follows its own outline. When a print moves into history, the complete landmark fits the recorded height, even if only its base was printed.
 - A platform marked **0** means measured zero. A barrier means the average is missing. A striped blue building shows a recovered average. A recovered average alone cannot establish a peak.
 - A stale reading or lost connection clears current power and parks the nozzle. After the first successful refresh, the skyline keeps advancing on the meter's five-minute schedule even during an outage. Reconnection fills in available history.
 
@@ -178,7 +206,7 @@ The kiosk's local hour at launch sets the sky. The sun appears from 06:00 throug
 
 Select **Marble Machine** beside **Printed City**, or open [http://127.0.0.1:8080/?display=marbles](http://127.0.0.1:8080/?display=marbles) in Chromium. Replace `127.0.0.1` with the monitor’s hostname if it runs on another machine. The view fits the window without scrolling. Move the pointer, tap or press Tab to reveal the controls. After launching from the dashboard, **Dashboard** or browser Back restores the previous graph and range.
 
-The hub shows the latest power in kW. The paddlewheel lifts one marble per scoop into the overhead pipe. Marbles fall through the pins into slots and return out of sight. The figures below the slots show the rate and energy per new marble. At 7.2 kW and 1 Wh each, two marbles fall every second. The animation estimates energy use from the latest SCM+ reading between updates.
+The hub shows the latest power in kW. The paddlewheel lifts one marble per scoop into the overhead pipe. Marbles fall through the pins into slots and return out of sight. The figures below the slots show the rate and energy per new marble. At 7.2 kW and 1 Wh each, two marbles fall every second. The animation estimates energy use from the selected power source between updates.
 
 - **Scale changes.** Above five drops per second, the machine increases the energy per marble in steps of 1, 2, 5, 10, 20, 50 Wh and so on. It switches back when the smaller step would give four or fewer drops per second. For example, 1 Wh switches to 2 Wh above 18 kW and returns at 14.4 kW or below. The wheel can slow down as demand rises when the scale changes.
 - **Stopped wheel.** A measured zero shows **0.0 kW** and resets the scale to 1 Wh. Waiting, stale or offline readings show a dash and retain the previous scale. In each case the wheel stops, the gears stay engaged and marbles already falling finish their paths. Motion resumes at the current rate without replaying missed drops.
@@ -201,7 +229,7 @@ The example disables all four publishers. **An omitted section or an enabled des
 
 | Section | Required for sending | Format |
 | --- | --- | --- |
-| `mqtt` | Broker host, port, TLS switch, `mqtt_username`, `mqtt_password` | Numeric `power/kw` for each available rolling estimate, including held values and confirmed zeroes. Waiting sends no value. `power/kwh` is sent once for the latest completed usable interval. No historical replay or corrections. |
+| `mqtt` | Broker host, port, TLS switch, `mqtt_username`, `mqtt_password` | `power/kw` carries rolling SCM+ kW, including held values and confirmed zeroes. `power/kw/ted` carries instantaneous TED kW when configured. `power/kwh` is sent once for the latest completed usable interval. No historical replay or corrections. |
 | `influx` | Same MQTT broker settings and credentials, independent of `mqtt.enabled` | `timeseries/power` carries only `power,where=psnh,type=amr kwh=0.10,kw=1.20 1767225900000000000` for the example ending 2026-01-01 00:05 UTC. |
 | `iotplotter` | Feed ID and `iotplotter_key` | [HTTPS API](https://iotplotter.com/docs/). Automatic mode uses epoch,metric,value CSV for one interval and timestamped JSON for multiple intervals. Metrics are `Consumption`, `kWh`, `kW`, `SecondsSinceLast`. |
 | `thingspeak` | Channel ID and `thingspeak_key` | [HTTPS bulk JSON](https://www.mathworks.com/help/thingspeak/bulkwritejsondata.html) with unique UTC `created_at`. Fields 1–4 hold raw count, kWh, kW and longest reception gap in seconds. |

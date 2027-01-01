@@ -7,7 +7,7 @@ function list(id, entries) {
   $(id).replaceChildren(...Object.entries(entries).flatMap(([key,val]) => [element("dt",key),element("dd",val)]));
 }
 function show(d) {
-  const p = d.process, c = d.counts, s = d.storage;
+  const p = d.process, c = d.counts, s = d.storage, ted = d.ted;
   $("updated").textContent = "Updated "+time(d.now)+" · Local time · Counts since service start";
   list("process", {
     "State":p.state, "PID":p.pid, "Uptime":sec(p.uptime), "Restarts":p.restarts,
@@ -17,7 +17,14 @@ function show(d) {
     "Active timeout":sec(p.timeout), "Silent periods":p.timeouts+" / "+p.limit
   });
   list("meter", {
-    "Live power":(d.live.state === "current" && d.live.held ? "held" : d.live.state) +
+    "Live source":ted.state === "current" ? "TED Pro" : d.live.state === "current" ? "SCM+" : "—",
+    "TED Pro":ted.disabled_reason || ted.state + (ted.kw == null ? "" : " · " + ted.kw + " kW"),
+    ...(ted.state === "disabled" ? {} : {
+      "TED reading":ted.t == null ? "—" : time(ted.t) + " · " + sec(ted.age) + " ago",
+      "TED poll interval":sec(ted.interval_seconds),
+      "TED last attempt":time(ted.attempt) + (ted.error ? " · " + ted.error : "")
+    }),
+    "SCM+ power":(d.live.state === "current" && d.live.held ? "held" : d.live.state) +
       (d.live.kw==null?"":" · "+ +d.live.kw.toPrecision(5)+" kW"),
     "SCM+ averaging window":sec(d.live.average_seconds),
     "SCM+ arrival":arrival(d.scm), "IDM arrival":arrival(d.idm),

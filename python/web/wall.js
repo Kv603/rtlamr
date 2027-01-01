@@ -97,7 +97,7 @@ function peakGaps(peakRuns, meanRuns, begin, liveEnd) {
   return gaps;
 }
 
-export function summarize({live, averages, interval_end, begin, now, minutes, latest}) {
+export function summarize({live, averages, interval_end, begin, now, minutes, latest, scm = latest}) {
   const meanRuns = runs(averages), peakRuns = runs(live);
   const duration = list => list.reduce((s,r) => s + (r.end-r.start), 0);
   const meanSeconds = duration(meanRuns), peakSeconds = duration(peakRuns);
@@ -110,7 +110,7 @@ export function summarize({live, averages, interval_end, begin, now, minutes, la
 
   // The wait for a fresh pair and the still-open interval are not dropouts.
   const start = now - minutes*60;
-  const liveEnd = latest.state === "current" ? latest.t : now;
+  const liveEnd = scm.state === "current" ? scm.t : now;
   const closed = interval_end + STEP * Math.floor((liveEnd-interval_end)/STEP);
   const incomplete = (list,end) => list.length > 1 ||
     (list.length && (list[0].start > start || list.at(-1).end < end));

@@ -170,23 +170,23 @@ function barrier(g, x, y, scale = 1) {
 // Manchester silhouettes use the same 59-pixel lot and roof height as the
 // generic tower. Coordinates below are relative to the front roof edge.
 export const LANDMARKS = {
-  cityHallPlaza({g, h, color, block, windows, printing}) {
+  cityHallPlaza({g, h, color, block, windows}) {
     block(4, 9, 39);
     windows(6, 10, 35, 20, 5);
     block(0, 29, 50);
     // Copper ridge, projecting gable and stepped upper stories.
     polygon(g, [[3,9],[10,-8],[42,-8],[52,1],[43,9]], "#51adad");
     polygon(g, [[3,9],[10,-8],[34,-8],[23,9]], "#96ebce");
-    polygon(g, [[22,9],[34,-8],[46,9]], printing ? color : "#ffbb99");
+    polygon(g, [[22,9],[34,-8],[46,9]], "#ffbb99");
     line(g, 3,9, 45,9, color, 2);
-    if (!printing) rect(g, 0, 29, 50, h-29, "#f372654d");
+    rect(g, 0, 29, 50, h-29, "#f372654d");
     rect(g, 2, 29, 18, (h-29)*.37, "#ffd2ad54");
     rect(g, 26, 29, 12, h-29, "#ffd2ad40");
     windows(3, 31, 45, h, 7);
   },
-  bradySullivanTower({g, h, color, block, windows, printing, striped}) {
+  bradySullivanTower({g, h, color, block, windows, striped}) {
     const base = h*.68;
-    const stone = gradient(g, 0, h, printing ? ["#aaffed","#288184"] : ["#e8edff","#8283aa"]);
+    const stone = gradient(g, 0, h, ["#e8edff","#8283aa"]);
     // Paired window banks leave a solid white spine above the low wings.
     block(10, 0, 31, base, stone);
     rect(g, 20, 0, 11, base, "#ffffff7a");
@@ -198,13 +198,13 @@ export const LANDMARKS = {
     block(5, base-9, 40, base+3, stone);
     block(0, base, 51, h, stone);
     for (let a = 2; a < 50; a += 4) rect(g, a, base+3, 2, h-base-3, "#141b42");
-    rect(g, 22, base-10, 8, h-base+10, printing ? color : "#effaff");
+    rect(g, 22, base-10, 8, h-base+10, "#effaff");
     rect(g, 24, h-9, 4, 9, "#252543");
   },
-  bradySullivanPlaza({g, h, color, block, windows, printing}) {
+  bradySullivanPlaza({g, h, color, block, windows}) {
     block(0, 4, 49, h, "#090d2b");
     // Dark curtain wall with five broad panes per floor and a deep fascia.
-    windows(1, 18, 47, h, 5, 11, printing ? "#176967" : "#344380");
+    windows(1, 18, 47, h, 5, 11, "#344380");
     polygon(g, [[11,18],[21,18],[42,h],[32,h]], "#86cbff22");
     for (let y = h-10; y >= 18; y -= 11) {
       line(g, 1,y, 48,y, color, 1.3);
@@ -257,7 +257,7 @@ export const LANDMARKS = {
   }
 };
 
-function landmark(g, x, height, draw, {colors, color, striped, printing, seed}) {
+function landmark(g, x, height, draw, {colors, color, striped, seed}) {
   // Compress the small version into the measured height, including the roof.
   const h = Math.max(56, height), scale = (height+8)/(h+8);
   g.save();
@@ -284,24 +284,27 @@ function landmark(g, x, height, draw, {colors, color, striped, printing, seed}) 
         continue;
       }
       for (let a = 0; a < columns; a++) {
-        const dim = pane === color && !printing && noise(seed+9*j+3*a) < .35;
+        const dim = pane === color && noise(seed+9*j+3*a) < .35;
         rect(g, left+a*step, row, step*.7, pitch*.57, dim ? "#17133b99" : pane);
       }
     }
   }
 
-  draw({g, h, color, block, windows, scale, printing, striped});
+  draw({g, h, color, block, windows, scale, striped});
   g.restore();
 }
 
-function tower(g, x, height, {design, hue, striped, printing, seed}) {
-  const color = printing ? MINT : "hsl(" + hue + " 97% 71%)";
-  const colors = printing ? ["#35b99d","#175866","#0c253e"] :
-    ["hsl(" + hue + " 66% 49%)","#281958","#111338"];
-  const style = {colors, color, striped, printing, seed};
+function tower(g, x, height, {design, hue, striped, seed}) {
+  const color = "hsl(" + hue + " 97% 71%)";
+  const colors = ["hsl(" + hue + " 66% 49%)","#281958","#111338"];
+  const style = {colors, color, striped, seed};
   const draw = LANDMARKS[design];
   if (draw) landmark(g, x, height, draw, style);
   else genericTower(g, x, height, style);
+  reflection(g, x, color, seed);
+}
+
+function reflection(g, x, color, seed) {
   for (let n = 0; n < 9; n++) {
     g.globalAlpha = .38 * (1-n/9);
     rect(g, x+sin(n)*4, STREET+5+4*n, 48*noise(n+seed), 2, color);
@@ -309,7 +312,7 @@ function tower(g, x, height, {design, hue, striped, printing, seed}) {
   g.globalAlpha = 1;
 }
 
-function genericTower(g, x, height, {colors, color, striped, printing, seed}) {
+function genericTower(g, x, height, {colors, color, striped, seed}) {
   const top = STREET - height;
   if (height > 0) {
     rect(g, x, top, 48, height, gradient(g, top, STREET, colors));
@@ -318,7 +321,7 @@ function genericTower(g, x, height, {colors, color, striped, printing, seed}) {
   }
   polygon(g, [[x,top],[x+11,top-8],[x+59,top-8],[x+48,top]], color);
   for (let y = STREET-11, j = 0; y >= top+3; y -= 10, j++) {
-    if (printing || striped) rect(g, x+4, y, 40, 3, printing ? color : "#9dd9ff");
+    if (striped) rect(g, x+4, y, 40, 3, "#9dd9ff");
     else for (let a = 0; a < 4; a++) {
       rect(g, x+5+a*10, y, 6, 4, noise(seed+9*j+3*a) > .42 ? color : "#16134680");
     }
@@ -377,25 +380,118 @@ function captions(g, frame, running) {
   g.fillText(running ? "Printing" : "Parked", 923, 524);
 }
 
-function nozzle(g, top, phase, power, sparks) {
-  const parked = power === null || power === 0;
-  const y = top - 9 - (parked ? 16 : 0);
-  const x = 896 + (parked ? 20 : sin(phase)*22);
-  for (const side of [-1,1]) {
-    line(g, x+9*side, 0, x+9*side, y-42, "#221331", 7);
-    line(g, x+9*side+1, 0, x+9*side+1, y-42, "#8b89ba", 2);
+// Each row starts a new perimeter at a fraction of the reference energy,
+// followed by the left edge and width in the landmark's 59-unit lot.
+const STAGES = {
+  generic: [[0,0,48]],
+  clockTower: [[0,0,51],[.48,16,20]],
+  bradySullivanTower: [[0,0,51],[.32,10,31]],
+  bradySullivanPlaza: [[0,0,49]],
+  flagTower: [[0,4,41],[.78,10,26]],
+  cityHallPlaza: [[0,0,50],[.72,4,39],[.91,10,28]],
+  wideOffice: [[0,4,43],[.88,0,51]]
+};
+
+// Height and reference both use kWh × 12. Compute the sections before
+// applying the changing skyline scale, including during the growth tween.
+export function printSections(design, height, reference) {
+  const stages = STAGES[design] ?? STAGES.generic;
+  const sections = [];
+  for (const [start, left, width] of stages) {
+    const bottom = start === 0 ? 0 : start * reference;
+    const below = sections.at(-1);
+    if (below && height <= bottom) break;
+    if (below) below.top = bottom;
+    // Ease the outline inward (or outward for the overhang) over a shallow
+    // shoulder. The tip and the roof use the same moving corners.
+    const f = below ? Math.min(1, (height - bottom) / (.04 * reference)) : 1;
+    sections.push({bottom, top:height, depth:stages === STAGES.generic ? 11 : 8,
+      left:below ? below.left + f * (left - below.left) : left,
+      width:below ? below.width + f * (width - below.width) : width});
   }
-  rect(g, x-29, y-68, 58, 39, "#0f1533");
-  rect(g, x-24, y-63, 48, 9, parked ? "#8392bb" : "#ffb368");
-  for (let i = 0; i < 5; i++) rect(g, x-20+i*9, y-48, 5, 13, "#5b6893");
-  polygon(g, [[x-15,y-29],[x+15,y-29],[x+4,y-3],[x-4,y-3]], "#ff9d52");
+  return sections;
+}
+
+// One lap at constant distance per radian. Project the receding edges up
+// and to the right. Size varies only during travel toward or away from us.
+export function headPosition({left, width, depth}, phase) {
+  const side = Math.hypot(depth, 8);
+  const distance = (phase / (2 * PI) % 1) * 2 * (width + side);
+  let along, back;
+  if (distance < width) {
+    along = distance;
+    back = 0;
+  } else if (distance < width + side) {
+    along = width;
+    back = (distance - width) / side;
+  } else if (distance < 2 * width + side) {
+    along = 2 * width + side - distance;
+    back = 1;
+  } else {
+    along = 0;
+    back = (2 * (width + side) - distance) / side;
+  }
+  return {x:left + along + depth * back, y:-8 * back, size:1.2 - .2 * back};
+}
+
+function printSection(g, section, scale, design) {
+  const {left, width, bottom, top, depth} = section;
+  const right = left + width, y = -top * scale, base = -bottom * scale;
+  const face = gradient(g, y, base, ["#32baa5","#126175","#0c253e"]);
+  rect(g, left, y, width, base-y, face);
+  polygon(g, [[right,y],[right+depth,y-8],[right+depth,base-8],[right,base]], "#0c2241");
+  line(g, left,y, left,base, MINT, 1.6);
+  line(g, right,y, right,base, "#40d1cc", 1);
+  // Courses stay fixed to the lower edge while this section grows.
+  for (let row = base-8; row >= y+3; row -= 9) {
+    rect(g, left+3, row, width-6, 3, "#74ffdc");
+    line(g, right+2,row, right+depth-2,row-8+32/depth, "#35949b", 1.5);
+  }
+  if (design === "bradySullivanTower" && bottom > 0) {
+    rect(g, 20, y, 11, base-y, "#acefe9");
+  } else if (design === "clockTower" && bottom > 0 && base-y > 20) {
+    disc(g, 26, y+11, 9, "#102947");
+    disc(g, 26, y+11, 7, "#ccfff5");
+    line(g, 26,y+11, 26,y+6, "#102947", 1.5);
+    line(g, 26,y+11, 22,y+13, "#102947", 1.5);
+  }
+  polygon(g, [[left,y],[left+depth,y-8],[right+depth,y-8],[right,y]], "#298e92");
+  line(g, left,y, right,y, MINT, 2);
+  line(g, right,y, right+depth,y-8, "#62d4ce", 1.6);
+  line(g, left,y, left+depth,y-8, "#b4ffef", 1.4);
+  line(g, left+depth,y-8, right+depth,y-8, "#67cecd", 1);
+}
+
+function nozzle(g, roof, phase, power, sparks, railTop) {
+  const parked = !(power > 0);
+  const {x, y, size} = parked ? {x:52, y:-25, size:1} : headPosition(roof, phase);
+  // The carriage scales about the tip. The guide rails always reach the
+  // top of the scene, even on the closest pass.
+  g.translate(x, y);
+  g.scale(size, size);
+  for (const side of [-1,1]) {
+    line(g, 9*side, (railTop-y)/size, 9*side, -42, "#221331", 7);
+    line(g, 9*side+1, (railTop-y)/size, 9*side+1, -42, "#8b89ba", 2);
+  }
+  // Bevels keep the same light direction as the buildings below.
+  polygon(g, [[-29,-68],[-23,-73],[29,-73],[23,-68]], "#8b96c2");
+  polygon(g, [[23,-68],[29,-73],[29,-34],[23,-29]], "#161631");
+  rect(g, -29,-68, 52,39, gradient(g,-68,-29,["#444876","#181735","#0f1533"]));
+  rect(g, -25,-64, 44,9, parked ? "#8392bb" : "#ffac53");
+  rect(g, -25,-64, 44,2, parked ? "#ced3f8" : "#ffe398");
+  for (let i = 0; i < 5; i++) rect(g, -23+i*9,-50, 4,14, "#636e99");
+  polygon(g, [[-15,-29],[15,-29],[4,-4],[-4,-4]], "#ff9d52");
+  polygon(g, [[5,-29],[15,-29],[4,-4],[1,-4]], "#b64a39");
+  line(g, -10,-27, -3,-9, "#ffdf94", 2);
+  rect(g, -4,-5, 8,4, "#ffda7e");
   if (parked) return;
-  if (sparks === null) return glow(g, x, y, 17, "#72ffd6a0");
-  glow(g, x, y, 39, "#72ffd6c0");
-  star(g, x, y, 15, "#efffff");
+  glow(g, 0,0, sparks === null ? 14 : 31, "#72ffd6bc");
+  disc(g, 0,0, 2.2, "#efffff");
+  if (sparks === null) return;
+  star(g, 0,0, 13, "#efffff");
   for (let j = 0; j < 18; j++) {
     const a = (noise(j) + sparks * 1.3) % 1;
-    disc(g, x+(noise(j+9)-.5)*75*a, y-140*a*(1-a), 2.3*(1-a), "#b1fff4");
+    disc(g, (noise(j+9)-.5)*60*a, -140*a*(1-a), 2.3*(1-a), "#b1fff4");
   }
 }
 
@@ -442,10 +538,17 @@ export function createSkyline(canvas, printer, sky) {
     });
     canvas.setAttribute("aria-label", description + "Five-minute intervals ending at local time in kW. " + history.join(". "));
   }
-  function print(height, phase, power, sparks, design) {
+  function print(height, phase, power, sparks, design, reference) {
     active.clearRect(0, 0, WIDTH, HEIGHT);
-    tower(active, FIRST + 12*PITCH, height*scale, {design, printing:true, seed:12});
-    nozzle(active, STREET - height*scale, phase, power, sparks);
+    const x = FIRST + 12*PITCH;
+    const sections = printSections(design, height, reference);
+    reflection(active, x, MINT, 12);
+    active.save();
+    active.translate(x, STREET);
+    for (const section of sections) printSection(active, section, scale, design);
+    active.translate(0, -height*scale);
+    nozzle(active, sections.at(-1), phase, power, sparks, height*scale-STREET);
+    active.restore();
   }
   return {resize, paint, print};
 }
