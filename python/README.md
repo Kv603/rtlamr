@@ -24,6 +24,20 @@ py -3 monitor.py --replay "$env:TEMP\amr-demo.jsonl"
 
 Replay loads newline-delimited reader output into memory, disables publishing and never starts a reader. The clock advances from the last timestamp, so the last reading will become stale. Use the matching meter ID and scale for your own captures.
 
+## Watch meter IDs for two minutes
+
+With `rtl_tcp` running and available, run `python3 watch_meters.py` or `py -3 watch_meters.py` on Windows. The script looks for `rtlamr` in `python/bin` and then on PATH. Use `--reader PATH` to select a different executable or `--server HOST:PORT` to change the default `127.0.0.1:1234`.
+
+```sh
+python3 watch_meters.py
+python3 watch_meters.py -filterid=12345678,87654321 -msgtype=scm+,idm
+python3 watch_meters.py -msgtype=scm --seconds 30
+```
+
+The default is `-msgtype=scm,scm+,idm` with no ID filter. You can repeat `-filterid` or supply a comma-separated list. Each reading prints its meter ID immediately, using `ID` for SCM, `EndpointID` for SCM+ and `ERTSerialNumber` for IDM.
+
+After 120 seconds or Ctrl+C, the script prints a tab-separated list of counts and meter IDs, lowest count first. Ties sort by numeric ID. Each ID has one total across all selected message types, including repeated readings. Reader diagnostics go to standard error.
+
 ## Windows USB test
 
 If the local ID is unknown, run `py -3 windows_test.py --discover 120` after the USB setup below. This replaces the meter filter with a two-minute scan for SCM+, IDM and legacy SCM. Omit the number for the same default or use a longer duration for sparse transmissions. No web server or publisher runs in this mode. The scanner writes only IDs, endpoint type codes, separate packet counts and the time between first and last detections to a timestamped CSV in `data/windows-test/`. Match the endpoint ID to your meter label. Reception counts alone cannot identify the nearest meter. Only SCM+ supports live detail here. IDM provides interval history and legacy SCM is discovery-only.
