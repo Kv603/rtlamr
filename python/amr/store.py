@@ -7,11 +7,15 @@ import sqlite3
 import statistics
 import threading
 
-from .meter import STEP, Misaligned, boundary, decode, energy
+from .meter import STEP, LivePower, Misaligned, boundary, decode, energy
 
 TARGETS = ("influx", "iotplotter", "thingspeak")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS identity (settings TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS raw_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, received REAL NOT NULL,
+    kind TEXT, line BLOB NOT NULL, reason TEXT);
+CREATE INDEX IF NOT EXISTS raw_received ON raw_messages(received);
 CREATE TABLE IF NOT EXISTS readings (
     t REAL PRIMARY KEY, received REAL NOT NULL, raw INTEGER NOT NULL,
     start REAL, kw REAL, break_reason TEXT, unallocated_kwh REAL);
@@ -40,6 +44,11 @@ def dictrow(row):
     return dict(row) if row else None
 
 
+def message_text(line):
+    """Decode for display and search only. Keep the original bytes in SQLite."""
+    return line.decode(json.detect_encoding(line), errors="replace").rstrip("\r\n")
+
+
 class Monitor:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -48,6 +57,7 @@ class Monitor:
         self.counts = Counter()
         self.messages = {kind: deque(maxlen=cfg["message_history_size"]) for kind in ("IDM", "SCM+")}
         self.spacing = deque(maxlen=20)
+        self.power = LivePower(cfg)
         self.process = dict(state="starting", pid=None, started=None, restarts=0,
                             reason=None, retry=None, last_exit=None)
         self.observing = self.last_valid = self.last_message = None
@@ -59,6 +69,9 @@ class Monitor:
         self.db = sqlite3.connect(cfg["database"], check_same_thread=False)
         try:
             self.db.row_factory = sqlite3.Row
+            self.db.create_function("message_matches", 3, lambda line, reason, query:
+                                    query in message_text(line).casefold() or
+                                    query in (reason or "").casefold())
             self.sql("PRAGMA foreign_keys=ON")
             self.sql("PRAGMA journal_mode=WAL")
             self.db.executescript(SCHEMA)
@@ -71,6 +84,9 @@ class Monitor:
                 self.db.executemany("INSERT OR IGNORE INTO uploads(dest) VALUES (?)",
                                     [(name,) for name in ("mqtt", *TARGETS)])
             self.live = dictrow(self.one("SELECT * FROM readings ORDER BY t DESC LIMIT 1"))
+            if self.live:
+                t = self.live["t"]
+                _, _, self.live["kw"], self.live["held"] = next(self.live_trace(t, t))
             self.idm = dictrow(self.one("SELECT * FROM packets ORDER BY t DESC LIMIT 1"))
             last = self.one("SELECT max(end) FROM intervals")[0]
             if last is not None or self.live:
@@ -137,8 +153,11 @@ class Monitor:
         cutoff = self.cutoff(now)
         if now - self.last_expiry >= 30:
             for table, key in (("readings", "t"), ("intervals", "end"),
-                               ("packets", "t"), ("events", "t")):
+                               ("packets", "t"), ("events", "t"), ("raw_messages", "received")):
                 self.sql(f"DELETE FROM {table} WHERE {key} < ?", (cutoff,))
+            for recent in self.messages.values():
+                while recent and recent[-1]["received"] < cutoff:
+                    recent.pop()
             if self.live and self.live["t"] < cutoff:
                 self.live = None
             if self.idm and self.idm["t"] < cutoff:
@@ -168,9 +187,9 @@ class Monitor:
         """Keep the original line and its decision, even if validation failed early."""
         kind = packet.get("Type") if isinstance(packet, dict) else None
         if kind not in ("IDM", "SCM+"):
-            return
-        if isinstance(line, (bytes, bytearray)):
-            line = line.decode(json.detect_encoding(line), errors="surrogatepass")
+            kind = None
+        if isinstance(line, str):
+            line = line.encode("utf-8", errors="surrogatepass")
         reason = None
         if isinstance(error, KeyError):
             reason = f"missing {error.args[0]}"
@@ -178,7 +197,10 @@ class Monitor:
             reason = "invalid field type"
         elif error is not None:
             reason = str(error)
-        self.messages[kind].appendleft(dict(received=now, line=line.rstrip("\r\n"), reason=reason))
+        self.sql("INSERT INTO raw_messages(received,kind,line,reason) VALUES (?,?,?,?)",
+                 (now, kind, line, reason))
+        if kind:
+            self.messages[kind].appendleft(dict(received=now, line=message_text(line), reason=reason))
 
     def ingest(self, line, now):
         with self.lock, self.db:
@@ -242,7 +264,8 @@ class Monitor:
             else:
                 self.spacing.append(dt)
                 self._save_live(t, raw, now, start=prev["t"], kw=kw)
-                self._primary("power/kw", kw, t)
+                if self.live["kw"] is not None:
+                    self._primary("power/kw", self.live["kw"], t)
                 end = self.floor(prev["t"]) + STEP
                 while end <= min(t, now):
                     self._estimate(end, now)
@@ -253,8 +276,25 @@ class Monitor:
     def _save_live(self, t, raw, now, start=None, kw=None, reason=None, lost=None):
         self.sql("INSERT INTO readings VALUES (?,?,?,?,?,?,?)",
                  (t, now, raw, start, kw, reason, lost))
-        self.live = dict(self.one("SELECT * FROM readings WHERE t=?", (t,)))
+        # The stored pair rate is needed for energy, even when live power is held.
+        value, held = self.power.add(start, t, raw)
+        self.live = dict(t=t, received=now, raw=raw, start=start, kw=value, held=held,
+                         break_reason=reason, unallocated_kwh=lost)
         self.first_live = False
+
+    def live_trace(self, begin, end):
+        """Recompute live estimates from raw readings, independent of chart zoom."""
+        power = LivePower(self.cfg)
+        # A held estimate can date back three windows and needs its own window
+        # of context, including the pair crossing the left edge.
+        before = begin - 4 * power.window
+        rows = self.sql("""SELECT start,t,raw FROM readings
+                           WHERE t>=coalesce((SELECT max(t) FROM readings WHERE t<=?),?)
+                           AND t<=? ORDER BY t""", (before, before, end))
+        for start, t, raw in rows:
+            kw, held = power.add(start, t, raw)
+            if t >= begin:
+                yield start, t, kw, held
 
     def _estimate(self, end, now):
         begin = end - STEP
@@ -332,12 +372,15 @@ class Monitor:
             state = "waiting"
         elif age >= self.timeout or self.observing is None or self.first_live:
             state = "stale"
-        elif live["kw"] is None:
+        elif live["start"] is None:
             state = "baseline"
+        elif live["kw"] is None:
+            state = "waiting"
         else:
             state = "current"
         return dict(state=state, age=age, t=live["t"] if live else None,
-                    kw=live["kw"] if live else None)
+                    kw=live["kw"] if live else None, held=bool(live and live["held"]),
+                    average_seconds=self.power.window)
 
     def size(self):
         path = self.cfg["database"]

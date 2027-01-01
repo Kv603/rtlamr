@@ -40,6 +40,7 @@ footer { padding-top:18px; border-top:1px solid var(--border) }
 .legend span::before { content:""; display:inline-block; width:22px; border-top:3px solid var(--red);
   vertical-align:4px; margin-right:8px }
 .overlay #mean::before { border-color:var(--blue) }
+#held::before { border-top-style:dotted }
 #backfill::before { border-top:3px dashed var(--blue) }
 #blank::before { width:16px; height:12px; background:#e9edf3; border:none; vertical-align:-1px }
 .stats { background:#f7f8fa }
@@ -62,6 +63,18 @@ td, th { padding:8px 12px 8px 0; border-bottom:1px solid #edf0f4 }
 .messages td:nth-child(2) { white-space:pre-wrap; font:12px/1.5 ui-monospace,Consolas,monospace }
 .messages :is(th,td):last-child { padding-inline:8px }
 .messages td:last-child:not(:empty) { background:var(--red); color:white; font-weight:550 }
+.archive-link, .pages a, #refresh { color:var(--blue) }
+.archive-link { display:inline-block; padding-block:8px }
+#filters { align-items:flex-end }
+#filters label { display:grid; gap:6px; font-size:13px; color:var(--muted) }
+#filters label:first-child { flex:1 1 260px; min-width:0 }
+#filters :is(input,select,button) { height:40px; color:#192436; font-size:14px }
+#filters input { width:100%; min-width:0; font-weight:400 }
+#filters a { line-height:40px }
+.pages { gap:8px 16px; align-items:center; justify-content:center; flex-wrap:wrap;
+  font-size:13px; padding:12px 8px; margin-block:6px }
+.pages:empty { display:none }
+.pages span { color:var(--muted) }
 details { margin-top:14px; color:var(--muted); line-height:1.7; max-height:250px; overflow:auto }
 summary { cursor:pointer; color:#192436 }
 @media (max-width:760px) {

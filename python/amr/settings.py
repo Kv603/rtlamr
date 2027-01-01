@@ -74,19 +74,21 @@ def load(path, replay=False):
         cfg = tomllib.load(file)
     cfg.setdefault("network_timeout", 8)
     cfg.setdefault("confirmation_seconds", 900)
+    cfg.setdefault("live_average_seconds", 300)
     history_size = cfg.setdefault("message_history_size", 10)
     if type(history_size) is not int or not 0 < history_size <= sys.maxsize:
         raise ValueError("Expected a positive integer for message_history_size")
     for key, convert in (("meter_id", int), ("server", str), ("database", str),
                          ("listen", str), ("port", int), ("wh_per_count", float),
-                         ("idm_wh_per_count", float), ("interval_offset", int)):
+                         ("idm_wh_per_count", float), ("interval_offset", int),
+                         ("live_average_seconds", int)):
         value = os.environ.get("AMR_" + key.upper())
         if value:
             cfg[key] = convert(value)
     if replay:
         cfg["database"] = ":memory:"
     cfg["networks"] = [ipaddress.ip_network(n) for n in cfg["diagnostics_networks"]]
-    for key in ("meter_id", "port", "interval_offset", "silence_limit"):
+    for key in ("meter_id", "port", "interval_offset", "silence_limit", "live_average_seconds"):
         if type(cfg[key]) is not int:
             raise ValueError(f"Expected integer for {key}")
     if not (0 < cfg["meter_id"] < 2**32 and 0 < cfg["port"] < 65536
@@ -97,7 +99,7 @@ def load(path, replay=False):
         raise ValueError("Use host:port for server")
     for key in ("wh_per_count", "idm_wh_per_count", "max_kw", "retention_days",
                 "startup_seconds", "initial_timeout", "timeout_multiplier", "silence_limit",
-                "retry_max_seconds", "network_timeout", "max_delay_seconds"):
+                "retry_max_seconds", "network_timeout", "max_delay_seconds", "live_average_seconds"):
         if not 0 < cfg[key] < math.inf:
             raise ValueError(f"Invalid {key}")
     if not (0 <= cfg["duplicate_seconds"] < cfg["initial_timeout"]

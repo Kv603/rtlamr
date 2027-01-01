@@ -44,10 +44,14 @@ export function cityFrame(data, elapsed = 0) {
     const lamp = average !== null && peak !== null && peak + 1e-9 >= average ? peak : null;
     return {average, peak:lamp, recovered:row?.[3] === "idm"};
   });
-  const {kwh, peak} = measured(live, end, now);
+  const current = measured(live, end, now);
+  const {peak} = current;
+  // Rolling and held values cannot be integrated to recover measured energy.
+  const kwh = end !== interval_end ? null :
+    data.open_kwh === undefined ? current.kwh : data.open_kwh;
   const height = (kwh ?? 0) * 12;
   // Reserve headroom for growth even on the very first print with no history.
-  const maximum = Math.max(1, peak ?? 0, ...lots.map(lot => lot.peak ?? lot.average ?? 0));
+  const maximum = Math.max(1, height, peak ?? 0, ...lots.map(lot => lot.peak ?? lot.average ?? 0));
   return {end, lots, kwh, height, maximum};
 }
 
@@ -94,7 +98,7 @@ function label(id, value) {
 
 function readouts(data, frame, offline, power) {
   const latest = data?.latest;
-  const state = offline ? "Disconnected" : power !== null ? "Power now" :
+  const state = offline ? "Disconnected" : power !== null ? (latest.held ? "Held power" : "Power now") :
     latest?.state === "stale" ? "Stale reading" : "Waiting for data";
   const kw = power === null ? "—" : power > 0 && power < .01 ? "<0.01" : power.toFixed(2);
   label("city-state", state);

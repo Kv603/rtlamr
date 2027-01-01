@@ -11,6 +11,7 @@ services:
       AMR_METER_ID: "${METER_ID:-}"
       AMR_WH_PER_COUNT: "${WH_PER_COUNT:-}"
       AMR_IDM_WH_PER_COUNT: "${IDM_WH_PER_COUNT:-}"
+      AMR_LIVE_AVERAGE_SECONDS: "${LIVE_AVERAGE_SECONDS:-}"
       AMR_INTERVAL_OFFSET: "${INTERVAL_OFFSET:-}"
       AMR_DATABASE: /data/amr.sqlite3
       AMR_LISTEN: 0.0.0.0

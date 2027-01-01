@@ -227,7 +227,7 @@ sudo systemctl status rtlamr-radio rtlamr --no-pager
 sudo journalctl -u rtlamr-radio -u rtlamr -b -n 30 --no-pager
 ```
 
-Systemd creates `/var/lib/rtlamr` writable by the reader. For the dashboard, run `curl -fsS http://127.0.0.1:8080/api/stats` or open [diagnostics](http://127.0.0.1:8080/stats.html). Look for a running reader and increasing valid SCM+ counts. The [graph](http://127.0.0.1:8080/) needs two valid SCM+ readings. The web server can respond while the reader is retrying.
+Systemd creates `/var/lib/rtlamr` writable by the reader. For the dashboard, run `curl -fsS http://127.0.0.1:8080/api/stats` or open [diagnostics](http://127.0.0.1:8080/stats.html). Look for a running reader and increasing valid SCM+ counts. The [graph](http://127.0.0.1:8080/) shows [rolling power](python/README.md#live-power) after the first counter increase or three unchanged windows. Diagnostics link to the [raw message archive](python/README.md#meter-messages). The web server can respond while the reader is retrying.
 
 - **Verify startup** — Run `sudo reboot`, reconnect and check `systemctl is-active rtlamr-radio rtlamr`. Expect two `active` lines. Check for fresh readings in the journal or dashboard and confirm any dashboard history survived.
 - **Change settings** — After editing `site.toml`, run `sudo systemctl restart rtlamr`. After editing a unit, run `sudo systemctl daemon-reload` before restarting it.

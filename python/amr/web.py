@@ -8,11 +8,13 @@ import socket
 import statistics
 from urllib.parse import parse_qs, urlsplit
 
-from .meter import STEP
+from .meter import STEP, energy
+from .store import message_text
 from .publish import batch_size, pending
 
 STATIC = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": "index.html", "/stats.html": "stats.html", "/style.css": "style.css",
+         "/messages.html": "messages.html", "/messages.js": "messages.js", "/tables.js": "tables.js",
          "/chart.js": "chart.js", "/wall.js": "wall.js", "/stats.js": "stats.js",
          "/city.js": "city.js", "/skyline.js": "skyline.js",
          "/marbles.js": "marbles.js", "/machine.js": "machine.js"}
@@ -47,14 +49,18 @@ def graph(m, now, query):
         begin = max(now - minutes * 60, m.cutoff(now))
         if earliest is not None:
             begin = max(begin, min(now, earliest))
-        live = [[max(begin, a), min(b, now), kw, "live"] for a, b, kw in m.sql(
-            """SELECT start,t,kw FROM readings WHERE kw IS NOT NULL AND t>? AND start<?
-               ORDER BY t""", (begin, now))] if view != "average" else []
+        live = [[max(begin, a), b, kw, "held" if held else "live"]
+                for a, b, kw, held in m.live_trace(begin, now)
+                if b > begin and kw is not None] if view != "average" else []
         rows = m.sql("""SELECT end,kwh,kw,state,recovered FROM intervals
                        WHERE end>? AND end<=? ORDER BY end""", (begin, now)).fetchall()
         status = m.status(now)
         # Keep the wall graph aligned even when no averages are available yet.
         interval_end = m.floor(now)
+        # Printed City shows measured energy so far, independent of smoothing.
+        pairs = m.sql("""SELECT start,t,kw FROM readings WHERE t>? AND t<=?
+                         AND kw IS NOT NULL""", (interval_end, now)).fetchall()
+        open_kwh = energy(pairs, interval_end, now) if pairs else None
         expected = max(0, (interval_end - m.floor(begin)) // STEP)
     averages = [[max(begin, r["end"] - STEP), r["end"], r["kw"],
                  "idm" if r["recovered"] else r["state"]] for r in rows if r["kw"] is not None]
@@ -76,7 +82,7 @@ def graph(m, now, query):
     missing = list(complement(begin, now, sorted(live + averages)))
     return dict(view=view, minutes=minutes, begin=begin, now=now, latest=status,
                 live=live, averages=averages, missing=missing,
-                interval_end=interval_end,
+                interval_end=interval_end, open_kwh=open_kwh,
                 completed=sum(r["kw"] is not None for r in rows), expected=expected)
 
 
@@ -138,6 +144,39 @@ def diagnostics(m, now):
                     events=history, messages={kind: list(rows) for kind, rows in m.messages.items()})
 
 
+def messages(m, now, query):
+    args = parse_qs(query)
+
+    def number(name, default):
+        value = args.get(name, [""])[0]
+        return int(value) if re.fullmatch("[0-9]{1,18}", value) else default
+
+    size = number("size", 25)
+    if size not in (10, 25, 50, 100):
+        size = 25
+    order = "ASC" if args.get("order", [""])[0] == "asc" else "DESC"
+    term = args.get("filter", [""])[0]
+    with m.lock:
+        # Pin the newest ID while paging so incoming messages don't move rows.
+        newest = m.one("SELECT coalesce(max(id),0) FROM raw_messages")[0]
+        snapshot = min(number("snapshot", newest), newest)
+        where = "WHERE received>=? AND id<=?"
+        params = (m.cutoff(now), snapshot)
+        if term:
+            where += " AND message_matches(line,reason,?)"
+            params += (term.casefold(),)
+        total = m.one(f"SELECT count(*) FROM raw_messages {where}", params)[0]
+        pages = max(1, (total + size - 1) // size)
+        page = max(1, min(number("page", 1), pages))
+        rows = m.sql(f"""SELECT received,line,reason FROM raw_messages {where}
+                         ORDER BY received {order}, id {order} LIMIT ? OFFSET ?""",
+                     (*params, size, (page - 1) * size)).fetchall()
+    return dict(now=now, total=total, page=page, pages=pages, size=size, snapshot=snapshot,
+                order=order.lower(), filter=term,
+                messages=[dict(received=t, line=message_text(line), reason=reason)
+                          for t, line, reason in rows])
+
+
 def server(m, clock):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -150,7 +189,7 @@ def server(m, clock):
                 self.send_error(400)
                 return
             allowed = m.cfg["networks"]
-            if url.path in ("/stats.html", "/api/stats") and allowed:
+            if url.path in ("/stats.html", "/api/stats", "/messages.html", "/api/messages") and allowed:
                 addr = ipaddress.ip_address(self.client_address[0])
                 if not any(addr in net for net in allowed):
                     self.send_error(403)
@@ -158,9 +197,13 @@ def server(m, clock):
             if url.path in FILES:
                 asset = STATIC / FILES[url.path]
                 body, mime = asset.read_bytes(), TYPES[asset.suffix]
-            elif url.path in ("/api/graph", "/api/stats"):
-                data = (graph(m, clock(), url.query) if url.path == "/api/graph"
-                        else diagnostics(m, clock()))
+            elif url.path in ("/api/graph", "/api/stats", "/api/messages"):
+                if url.path == "/api/graph":
+                    data = graph(m, clock(), url.query)
+                elif url.path == "/api/messages":
+                    data = messages(m, clock(), url.query)
+                else:
+                    data = diagnostics(m, clock())
                 body, mime = json.dumps(data, allow_nan=False).encode(), "application/json"
             else:
                 self.send_error(404)

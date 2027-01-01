@@ -17,7 +17,7 @@ from amr.publish import Publisher, pending
 from amr.reader import command, replay, Supervisor
 from amr.settings import load
 from amr.store import Monitor, TARGETS
-from amr.web import diagnostics, graph, server
+from amr.web import diagnostics, graph, messages, server
 
 BASE = Path(__file__).resolve().parents[1]
 T = 1767225600
@@ -115,13 +115,86 @@ class Meter(Case):
         self.assertEqual(stats["counts"]["discarded"], 2)
         self.assertEqual(stats["messages"]["IDM"],
                          [dict(received=T, line=raw.decode().rstrip(), reason="missing Time")])
+        self.assertEqual(messages(self.m, T+30, "")["total"], 4)
 
     def test_03_zero_and_duplicates(self):
         self.steady(delta=0)
         self.assertFalse(self.feed(scm(self.now), self.now))
         self.assertEqual(self.m.counts["SCM+"], 11)
-        self.assertEqual(self.m.status(self.now)["state"], "current")
+        self.assertEqual(self.m.status(self.now)["state"], "waiting")
+        self.assertIsNone(self.m.status(self.now)["kw"])
+        self.assertEqual(graph(self.m, self.now, "")["live"], [])
         self.assertEqual(self.slot()["kwh"], 0)
+        for dt in [*range(330, 900, 30), 899]:
+            self.assertTrue(self.feed(scm(T+dt), T+dt))
+            self.assertIsNone(self.m.status(self.now)["kw"])
+        self.assertTrue(self.feed(scm(T+900), T+900))
+        self.assertEqual(self.m.status(self.now)["state"], "current")
+        self.assertEqual(self.m.status(self.now)["kw"], 0)
+
+    def test_irregular_rolling_window_and_independent_energy(self):
+        for dt, count in [(0, 100), (60, 120), (150, 120), (210, 130), (330, 136)]:
+            self.assertTrue(self.feed(scm(T+dt, count), T+dt))
+            if dt == 150:
+                # A 60 s increase and a 90 s flat pair, weighted by elapsed time.
+                self.assertAlmostEqual(self.m.status(self.now)["kw"], 20 * 3.6 / 150)
+        # At 330 s, only half the first pair is still in the window.
+        expected = (10 + 10 + 6) * 3.6 / 300
+        self.assertAlmostEqual(self.m.status(self.now)["kw"], expected)
+        self.assertAlmostEqual(diagnostics(self.m, self.now)["live"]["kw"], expected)
+        data = graph(self.m, self.now, "duration=1&view=overlay")
+        self.assertEqual(data["live"], [[T+270, T+330, expected, "live"]])
+        self.assertAlmostEqual(data["open_kwh"], .0015)
+        self.assertAlmostEqual(self.slot()["kwh"], .0345)
+        self.assertEqual(self.slot()["state"], "provisional")
+        self.assertTrue(self.feed(idm(T+330, [45], 30), T+330))
+        self.assertAlmostEqual(self.slot()["kwh"], .045)
+        self.assertEqual(self.slot()["state"], "confirmed")
+        self.assertEqual(self.m.status(self.now)["kw"], expected)
+        self.restart()
+        self.assertEqual(self.m.status(self.now)["kw"], expected)
+        self.assertEqual(graph(self.m, self.now, "duration=1")["live"], data["live"])
+
+    def test_hold_until_three_windows_then_resume(self):
+        self.steady(1)
+        for dt in range(60, 330, 30):
+            self.assertTrue(self.feed(scm(T+dt, 110), T+dt))
+            self.assertFalse(self.m.status(self.now)["held"])
+        value = self.m.status(self.now)["kw"]
+        self.assertAlmostEqual(value, .12)
+        for dt in [*range(330, 930, 30), 929]:
+            self.assertTrue(self.feed(scm(T+dt, 110), T+dt))
+            status = self.m.status(self.now)
+            self.assertEqual((status["kw"], status["held"]), (value, True))
+        self.assertEqual(graph(self.m, self.now, "duration=1")["live"][-1][2:], [value, "held"])
+        self.assertEqual(self.slot(600)["kwh"], 0)
+        self.assertEqual(graph(self.m, self.now, "")["open_kwh"], 0)
+        # Silence, other message types and rejected lines cannot confirm zero.
+        self.assertFalse(self.feed(scm(T+930, 110, meter=1), T+930))
+        self.assertTrue(self.feed(idm(T+930, [2], 30), T+930))
+        self.assertEqual(self.m.status(T+930)["kw"], value)
+        self.assertTrue(self.feed(scm(T+930, 110), T+930))
+        self.assertEqual(self.m.status(self.now)["kw"], 0)
+        self.assertFalse(self.m.status(self.now)["held"])
+        self.assertTrue(self.feed(scm(T+960, 111), T+960))
+        self.assertAlmostEqual(self.m.status(self.now)["kw"], .012)
+
+    def test_custom_window_mqtt_and_counter_reset(self):
+        self.cfg["live_average_seconds"] = 60
+        self.restart()
+        self.enable("mqtt")
+        for dt, count in [(0, 100), (30, 100), (60, 120), (90, 120), (120, 120),
+                          (180, 120), (210, 120), (240, 120)]:
+            self.assertTrue(self.feed(scm(T+dt, count), T+dt))
+            self.pub.attempt("mqtt")
+        self.assertEqual(self.capture.received, [("power/kw", 1.2)] * 5 + [("power/kw", 0)])
+        self.assertEqual(self.m.status(self.now)["average_seconds"], 60)
+        self.assertTrue(self.feed(scm(T+270, 130), T+270))
+        self.assertFalse(self.feed(scm(T+300, 1), T+300))
+        self.assertTrue(self.feed(scm(T+330, 1), T+330))
+        self.assertIsNone(self.m.status(self.now)["kw"])
+        self.assertFalse(self.m.status(self.now)["held"])
+        self.assertEqual(graph(self.m, self.now, "duration=1")["live"], [])
 
     def test_04_low_positive(self):
         self.steady(9, 0)
@@ -247,6 +320,59 @@ class Meter(Case):
 
 
 class Dashboard(Case):
+    def test_archive_preserves_original_bytes_decisions_and_retention(self):
+        raw = b"  " + scm(T).encode() + b" \r\n"
+        invalid = b"not JSON\xff\n"
+        for packet in (raw, raw, invalid, idm(T, [7])):
+            self.feed(packet, T)
+        self.restart()
+        rows = self.m.sql("SELECT line FROM raw_messages ORDER BY id").fetchall()
+        self.assertEqual([r[0] for r in rows], [raw, raw, invalid, idm(T, [7]).encode()])
+        archive = messages(self.m, T, "order=asc")
+        self.assertEqual(archive["total"], 4)
+        first, repeat, malformed, last = archive["messages"]
+        self.assertEqual(first, dict(received=T, line=raw.decode().rstrip("\r\n"), reason=None))
+        self.assertEqual(repeat["reason"], "repeat")
+        self.assertTrue(malformed["reason"])
+        self.assertIsNone(last["reason"])
+        self.assertEqual(messages(self.m, T, "filter=REpeat")["messages"], [repeat])
+        self.assertEqual(messages(self.m, T, "filter=%25")["total"], 0)
+        self.m.tick(T+3*86400)
+        self.assertEqual(self.m.one("SELECT count(*) FROM raw_messages")[0], 4)
+        self.m.tick(T+3*86400+30)
+        self.assertEqual(self.m.one("SELECT count(*) FROM raw_messages")[0], 0)
+
+    def test_archive_paging_sort_filter_and_new_arrivals(self):
+        self.steady(25)
+        raw = line(T+751, EndpointID=1, Consumption=1, extra="Straße <b>100%</b>")
+        self.feed(json.dumps(json.loads(raw), ensure_ascii=False), T+751)
+        root = self.web()
+        with urlopen(root + "/stats.html") as page:
+            self.assertIn(b'href="/messages.html"', page.read())
+        for path in ("/messages.html", "/messages.js", "/tables.js"):
+            with urlopen(root + path) as page:
+                self.assertEqual(page.status, 200)
+
+        def fetch(query=""):
+            with urlopen(root + "/api/messages?" + query) as response:
+                return json.load(response)
+
+        page = fetch()
+        self.assertEqual((page["total"], page["pages"], len(page["messages"])), (27, 2, 25))
+        self.assertEqual(page["messages"][0]["reason"], "wrong meter")
+        self.feed(idm(T+760, [1], 160), T+760)
+        second = fetch(f"snapshot={page['snapshot']}&page=2")
+        self.assertEqual([r["received"] for r in second["messages"]], [T+30, T])
+        self.assertEqual(fetch("order=asc&size=10&page=2")["messages"][0]["received"], T+300)
+        self.assertEqual(fetch("filter=STRASSE")["total"], 1)
+        self.assertEqual(fetch("filter=wrong+METER")["total"], 1)
+        self.assertEqual(fetch("filter=SCM%2B&size=100")["total"], 27)
+        self.assertEqual(fetch("filter=idm")["total"], 1)
+        self.assertEqual(fetch("filter=%25")["total"], 1)
+        self.assertEqual(fetch("filter=%27%20OR%201=1")["total"], 0)
+        self.assertEqual(fetch("page=999&size=invalid&order=other")["page"], 2)
+        self.assertEqual(fetch("size=-1&page=-1")["size"], 25)
+
     def test_message_history(self):
         raw = '  ' + line(T, EndpointID=12345678, Consumption=100, extra="<em>test</em>") + ' '
         self.assertTrue(self.feed((raw + "\r\n").encode(), T+1.25))
@@ -382,15 +508,15 @@ class Dashboard(Case):
         self.feed(scm(T+180,101),T+180)
         self.feed(idm(T+900,[0]),T+900)
         data=graph(self.m,self.now,"")
-        self.assertEqual(data["live"][0][2],0)
+        self.assertEqual(data["live"][0][0],T+150)
         self.assertTrue(0 < data["live"][-1][2] < .01)
         self.assertEqual(data["averages"],[[T+600,T+900,0,"idm"]])
-        self.assertEqual(data["missing"],[(T+180,T+600)])
+        self.assertEqual(data["missing"],[(T,T+150),(T+180,T+600)])
 
     def test_16_restricted_stats(self):
         self.cfg["networks"] = [ipaddress.ip_network("192.0.2.0/24")]
         root = self.web()
-        for path in ["/stats.html","/api/stats?query=1"]:
+        for path in ["/stats.html","/api/stats?query=1","/messages.html","/api/messages?filter=IDM"]:
             with self.assertRaises(HTTPError) as exc:
                 urlopen(root+path)
             self.assertEqual(exc.exception.code,403)
@@ -450,7 +576,7 @@ class Reader(Case):
         self.feed(scm(T+600,200),T+600)
         self.assertEqual(self.m.status(T+600)["state"],"baseline")
         self.feed(scm(T+630,200),T+630)
-        self.assertEqual(self.m.status(T+630)["kw"],0)
+        self.assertIsNone(self.m.status(T+630)["kw"])
         self.assertEqual(self.m.timeout,90)
 
     def test_22_child_lifecycle(self):

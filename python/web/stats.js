@@ -1,31 +1,10 @@
-"use strict";
+import {element, table, messageTable} from "./tables.js";
 const $ = id => document.getElementById(id);
 const time = t => t == null ? "—" : new Date(t*1000).toLocaleString();
 const sec = n => n == null ? "—" : +n.toFixed(2) + " s";
 const arrival = r => r ? time(r.arrival)+" · "+sec(r.age)+" ago" : "—";
-function element(tag, content) {
-  const node = document.createElement(tag);
-  node.append(content ?? "—");
-  return node;
-}
-function receivedTime(epoch, today) {
-  const date = new Date(epoch * 1000);
-  const clock = date.toTimeString().slice(0, 8);
-  const label = date.toDateString() === today ? clock : date.toLocaleDateString() + "\n" + clock;
-  const stamp = element("time", label);
-  stamp.dateTime = date.toISOString();
-  stamp.title = String(epoch) + " Unix seconds";
-  return stamp;
-}
 function list(id, entries) {
   $(id).replaceChildren(...Object.entries(entries).flatMap(([key,val]) => [element("dt",key),element("dd",val)]));
-}
-function table(id, headings, rows) {
-  $(id).replaceChildren(...[headings, ...rows].map((row,i) => {
-    const tr = document.createElement("tr");
-    tr.append(...row.map(cell => element(i ? "td" : "th",cell)));
-    return tr;
-  }));
 }
 function show(d) {
   const p = d.process, c = d.counts, s = d.storage;
@@ -38,7 +17,9 @@ function show(d) {
     "Active timeout":sec(p.timeout), "Silent periods":p.timeouts+" / "+p.limit
   });
   list("meter", {
-    "Live power":d.live.state+(d.live.kw==null?"":" · "+ +d.live.kw.toPrecision(5)+" kW"),
+    "Live power":(d.live.state === "current" && d.live.held ? "held" : d.live.state) +
+      (d.live.kw==null?"":" · "+ +d.live.kw.toPrecision(5)+" kW"),
+    "SCM+ averaging window":sec(d.live.average_seconds),
     "SCM+ arrival":arrival(d.scm), "IDM arrival":arrival(d.idm),
     "SCM+ / IDM delay":sec(d.scm?.delay)+" / "+sec(d.idm?.delay),
     "Valid SCM+ / IDM":(c["SCM+"]||0)+" / "+(c.IDM||0), "Output lines":c.lines||0,
@@ -63,10 +44,8 @@ function show(d) {
   table("gaps",["Start","End","Duration","Cause","Unallocated change (kWh)"],
     d.gaps.map(g=>[time(g.begin),time(g.end),sec(g.seconds),g.reason,g.kwh==null?null:+g.kwh.toPrecision(6)]));
   table("events",["Time","Event"],d.events.map(e=>[time(e.t),e.description]));
-  const today = new Date(d.now * 1000).toDateString();
   for (const [id, kind] of [["idm-messages", "IDM"], ["scm-messages", "SCM+"]]) {
-    table(id, ["Received", "Message", "Rejection reason"],
-      d.messages[kind].map(r => [receivedTime(r.received, today), r.line, r.reason ?? ""]));
+    messageTable(id, d.messages[kind], d.now);
   }
 }
 async function refresh() {
