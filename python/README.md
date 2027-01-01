@@ -34,9 +34,21 @@ python3 watch_meters.py -filterid=12345678,87654321 -msgtype=scm+,idm
 python3 watch_meters.py -msgtype=scm --seconds 30
 ```
 
-The default is `-msgtype=scm,scm+,idm` with no ID filter. You can repeat `-filterid` or supply a comma-separated list. Each reading prints its meter ID immediately, using `ID` for SCM, `EndpointID` for SCM+ and `ERTSerialNumber` for IDM.
+The default is `-msgtype=scm,scm+,idm` with no ID filter. You can repeat `-filterid` or supply a comma-separated list. Each reading prints its meter ID, message type and checksum status immediately. The ID comes from `ID` for SCM, `EndpointID` for SCM+ and `ERTSerialNumber` for IDM.
 
-After 120 seconds or Ctrl+C, the script prints a tab-separated list of counts and meter IDs, lowest count first. Ties sort by numeric ID. Each ID has one total across all selected message types, including repeated readings. Reader diagnostics go to standard error.
+The bundled `rtlamr` drops frames that fail its integrity checks before emitting JSON. The watcher reports `checksum=valid` for the messages it receives from those parsers. It does not recalculate checksums. If another reader supplies a Boolean `ChecksumValid` on the record or inside `Message`, the watcher uses that result. Unrecognized types without a result show `checksum=unknown`.
+
+After 120 seconds or Ctrl+C, the script prints a tab-separated summary, lowest total first. Ties sort by numeric ID. Each row starts with the total and meter ID, followed by counts in the selected message type order. Every printed reading counts, including repeats. Reader diagnostics go to standard error.
+
+```text
+87654321    SCM+    checksum=valid
+12345678    SCM+    checksum=valid
+12345678    IDM     checksum=valid
+
+Count    Meter ID    SCM    SCM+    IDM
+1        87654321    0      1       0
+2        12345678    0      1       1
+```
 
 ## Windows USB test
 

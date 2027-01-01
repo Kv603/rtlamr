@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Print each meter ID heard by rtlamr, then list counts from least to most frequent."""
+"""Print meter IDs, message types and checksum status, then summarize counts by type."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 import os
 from pathlib import Path
@@ -9,6 +9,24 @@ import subprocess
 import sys
 
 from amr.reader import stop_child
+
+# The bundled parsers discard failed checksums (or R900 parity) before emitting JSON.
+CHECKED_TYPES = {name.lower(): name for name in ("SCM", "SCM+", "IDM", "NetIDM", "R900", "R900BCD")}
+
+
+def summary_types(selection):
+    # Match rtlamr's expansion of -msgtype=all, preserving explicit selection order.
+    if selection.lower() == "all":
+        return ["SCM", "SCM+", "IDM", "R900"]
+    return list(dict.fromkeys(CHECKED_TYPES.get(s.lower(), s) for s in selection.split(",")))
+
+
+def checksum_status(packet, kind):
+    # Some readers can supply an explicit verdict. A numeric CRC is not a verdict.
+    valid = packet.get("ChecksumValid", packet["Message"].get("ChecksumValid"))
+    if isinstance(valid, bool):
+        return "valid" if valid else "invalid"
+    return "valid" if kind in CHECKED_TYPES.values() else "unknown"
 
 
 def meter_ids(value):
@@ -18,16 +36,19 @@ def meter_ids(value):
     return list(map(int, ids))
 
 
-def meter_id(line):
+def reading(line):
     try:
-        message = json.loads(line)["Message"]
+        packet = json.loads(line)
+        kind, message = packet["Type"], packet["Message"]
     except (ValueError, KeyError, TypeError, RecursionError):
         return None
-    if isinstance(message, dict):
-        for field in ("EndpointID", "ERTSerialNumber", "ID"):
-            ident = message.get(field)
-            if type(ident) is int and 0 < ident < 2**32:
-                return ident
+    if not isinstance(kind, str) or not kind or not isinstance(message, dict):
+        return None
+    kind = CHECKED_TYPES.get(kind.lower(), kind)
+    for field in ("EndpointID", "ERTSerialNumber", "ID"):
+        ident = message.get(field)
+        if type(ident) is int and 0 < ident < 2**32:
+            return ident, kind, checksum_status(packet, kind)
     return None
 
 
@@ -53,7 +74,8 @@ def main(argv=None):
     if ids:
         command.append("-filterid=" + ",".join(map(str, sorted(ids))))
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("RTLAMR_")}
-    counts = Counter()
+    columns = summary_types(args.msgtype)
+    counts = defaultdict(Counter)
     try:
         child = subprocess.Popen(command, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, env=env)
     except OSError as exc:
@@ -62,19 +84,25 @@ def main(argv=None):
     with child:
         try:
             for line in child.stdout:
-                ident = meter_id(line)
-                if ident is not None and (not ids or ident in ids):
-                    counts[ident] += 1
-                    print(ident, flush=True)
+                record = reading(line)
+                if record is None:
+                    continue
+                ident, kind, checksum = record
+                if ids and ident not in ids:
+                    continue
+                if kind not in columns:
+                    columns.append(kind)
+                counts[ident][kind] += 1
+                print(ident, kind, f"checksum={checksum}", sep="\t", flush=True)
             status = child.wait()
         except KeyboardInterrupt:
             status = 130
         finally:
             stop_child(child)
 
-    print("\nCount\tMeter ID")
-    for count, ident in sorted((n, i) for i, n in counts.items()):
-        print(f"{count}\t{ident}")
+    print("\nCount", "Meter ID", *columns, sep="\t")
+    for total, ident in sorted((by_type.total(), i) for i, by_type in counts.items()):
+        print(total, ident, *(counts[ident][kind] for kind in columns), sep="\t")
     return status
 
 
