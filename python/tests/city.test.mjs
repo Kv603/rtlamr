@@ -8,6 +8,14 @@ const sample = {
 };
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected) < 1e-9, String(actual));
 
+test("held power never adds energy to the open building", () => {
+  const data = {...sample, live:[[4143,4263,3,"held"]], open_kwh:0};
+  assert.equal(cityFrame(data).kwh, 0);
+  assert.equal(cityFrame({...data, open_kwh:null}).kwh, null);
+  close(cityFrame({...data, open_kwh:.07}).height, .84);
+  assert.equal(cityFrame({...data, open_kwh:.07}, 181).kwh, null);
+});
+
 test("twelve lots end on the meter's phase, excluding earlier history", () => {
   const frame = cityFrame({...sample, now:4442.99,
     averages:[[243,543,50],[543,843,4],[3843,4143,2]],

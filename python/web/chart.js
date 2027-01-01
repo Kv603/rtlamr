@@ -72,15 +72,15 @@ function render() {
       ctx.fillText("No data", (x(a)+x(b))/2, (top+bottom)/2-6);
     }
   }
-  // Each step spans the actual measurement period. Never connect across gaps.
+  // Each live step shows the estimate at the end of the pair.
   for (const trace of [live,averages]) {
     let prev;
     for (const [a,b,v,kind] of trace) {
       const dashed = kind === "idm";
-      const blue = dashed || (view === "overlay" && kind !== "live");
+      const blue = dashed || (view === "overlay" && trace === averages);
       ctx.strokeStyle = blue ? "#146b96" : "#d7293f";
       ctx.lineWidth = kind === "live" ? 2 : 2.6;
-      ctx.setLineDash(dashed ? [7,5] : []);
+      ctx.setLineDash(dashed ? [7,5] : kind === "held" ? [2,4] : []);
       ctx.beginPath();
       if (prev && prev.b === a && prev.kind === kind) ctx.moveTo(x(a),y(prev.v));
       else ctx.moveTo(x(a),y(v));
@@ -96,7 +96,7 @@ function render() {
     const t = Math.min(now-.000001, begin+(pos-left)*span/(right-left));
     line(pos,top,pos,bottom,"#526078");
     const info = [stamp(t)];
-    const labels = {live:"SCM+",idm:"IDM recovery",provisional:"Estimated",confirmed:"IDM confirmed"};
+    const labels = {live:"SCM+",held:"SCM+ held",idm:"IDM recovery",provisional:"Estimated",confirmed:"IDM confirmed"};
     for (const trace of [live,averages]) {
       const row = trace.find(([a,b]) => t>=a && t<b);
       if (row) info.push(labels[row[3]] + "   " + kw(row[2]) + " kW");
@@ -113,7 +113,7 @@ function showCurrent(latest, disconnected = false) {
   $("freshness").textContent = disconnected ? "Disconnected · Reconnecting…" :
     latest.state === "waiting" ? "Waiting for readings" :
     latest.state === "baseline" ? "Waiting for next reading" :
-    (current ? "Updated " : "Stale · ") + age(latest.age) + " ago";
+    (current ? latest.held ? "Held · " : "Updated " : "Stale · ") + age(latest.age) + " ago";
 }
 function update() {
   if (kiosk) return kiosk.update(data);
@@ -132,13 +132,18 @@ function update() {
   }
   const states = {waiting:"Waiting", baseline:"Baseline", current:"Current", stale:"Stale"};
   $("value").textContent = kw(latest.kw);
-  $("state").textContent = states[latest.state];
-  $("state").className = latest.state;
+  const held = latest.state === "current" && latest.held;
+  $("state").textContent = held ? "Held" : states[latest.state];
+  $("state").className = held ? "held" : latest.state;
   $("age").textContent = latest.state === "baseline" ? "Waiting for a second reading" :
+    latest.state === "waiting" && latest.t != null ? "Waiting for a counter change or confirmed zero" :
     latest.t == null ? "Waiting for live SCM+ readings" : "Last live reading · " + stamp(latest.t) + " · " + age(latest.age) + " ago";
   for (const b of views) b.setAttribute("aria-pressed", String(b.dataset.view === view));
   document.body.classList.toggle("overlay",view === "overlay");
   $("detail").hidden = view === "average";
+  const seconds = latest.average_seconds;
+  $("detail").textContent = "SCM+ · " + (seconds % 60 ? seconds + " s" : seconds / 60 + " min") + " rolling";
+  $("held").hidden = !data.live.some(row => row[3] === "held");
   $("mean").hidden = view === "live";
   const limited = now-begin < minutes*60-1;
   $("coverage").textContent = (limited ? age(now-begin)+" available · " : "") +

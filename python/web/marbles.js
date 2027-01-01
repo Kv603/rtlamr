@@ -56,7 +56,7 @@ const decimal = n => n > 0 && n < .01 ? "<0.01" : String(+n.toFixed(2));
 function readouts(flow, latest, lastUpdate, offline) {
   const {kw, rate, wh} = flow;
   const value = kw === null ? "—" : kw === 0 ? "0.0" : decimal(kw);
-  let state = "Power now", speed = decimal(rate);
+  let state = latest?.held ? "Held power" : "Power now", speed = decimal(rate);
   speed += speed === "1" ? " marble / sec" : " marbles / sec";
   let scale = kw === 0 ? "Meter reporting" : "New drops · " + wh + " Wh each";
   if (kw === null) {

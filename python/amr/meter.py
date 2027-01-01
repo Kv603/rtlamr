@@ -1,9 +1,46 @@
 """Decode the JSON emitted by protocol.LogMessage and handle meter time."""
 import base64
+from collections import deque
 from datetime import datetime
 import math
 
 STEP = 300
+
+
+class LivePower:
+    """Trailing SCM+ mean for a continuous run of accepted counter readings."""
+
+    def __init__(self, cfg):
+        self.window = cfg["live_average_seconds"]
+        self.wh_per_count = cfg["wh_per_count"]
+        self.points = deque()
+
+    def add(self, start, t, raw):
+        """Return (kW, held). A new baseline breaks both the average and zero timer."""
+        if start is None or not self.points:
+            self.points.clear()
+            self.points.append((t, raw))
+            self.unchanged_since = t
+            self.last_positive = None
+            return None, False
+
+        if raw != self.points[-1][1]:
+            self.unchanged_since = t
+        self.points.append((t, raw))
+        begin = max(self.points[0][0], t - self.window)
+        while self.points[1][0] <= begin:
+            self.points.popleft()
+
+        # Weight each pair's rate by its overlap. Whole pairs telescope to a
+        # counter difference. Only the oldest pair can be partially covered.
+        (a, first), (b, second) = self.points[0], self.points[1]
+        counts = (raw - second) + (second - first) * (b - begin) / (b - a)
+        if counts > 0:
+            self.last_positive = counts * self.wh_per_count * 3.6 / (t - begin)
+            return self.last_positive, False
+        if t - self.unchanged_since >= 3 * self.window:
+            return 0.0, False
+        return self.last_positive, self.last_positive is not None
 
 
 class Misaligned(ValueError):

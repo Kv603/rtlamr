@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meter message archive</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/messages.js"></script>
+</head>
+<body class="stats">
+<header>
+  <svg class="logo" viewBox="0 0 48 32" aria-hidden="true"><path d="M2 17H12L18 4L26 29L33 10L37 17H46"/></svg>
+  <h1>Meter message archive</h1>
+  <a href="/stats.html">Diagnostics ↗</a>
+</header>
+<main>
+  <section>
+    <form id="filters" role="search">
+      <label>Filter messages or rejection reasons
+        <input type="search" id="filter" name="filter" placeholder="Case-insensitive search">
+      </label>
+      <label>Received
+        <select id="order" name="order">
+          <option value="desc">Newest first</option>
+          <option value="asc">Oldest first</option>
+        </select>
+      </label>
+      <label>Rows per page
+        <select id="size" name="size">
+          <option>10</option><option selected>25</option><option>50</option><option>100</option>
+        </select>
+      </label>
+      <button type="submit">Apply</button>
+      <a href="/messages.html">Reset</a>
+    </form>
+  </section>
+  <section>
+    <div class="toolbar">
+      <p class="sub" id="results" role="status">Loading messages…</p>
+      <a id="refresh" href="/messages.html">Refresh</a>
+    </div>
+    <nav class="pages" aria-label="Message pages"></nav>
+    <table id="archive" class="messages" aria-label="Meter messages"></table>
+    <nav class="pages" aria-label="More message pages"></nav>
+  </section>
+</main>
+</body>
+</html>

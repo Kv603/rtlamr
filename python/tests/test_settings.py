@@ -1,7 +1,9 @@
 from contextlib import redirect_stderr
 import io
 import json
+import os
 from pathlib import Path
+from unittest.mock import patch
 
 from amr.settings import configure_publishers, load
 from amr.store import TARGETS
@@ -10,6 +12,23 @@ from test_monitor import BASE, Case
 
 
 class Settings(Case):
+    @patch.dict(os.environ, {"AMR_LIVE_AVERAGE_SECONDS": ""})
+    def test_live_average_seconds(self):
+        path = Path(self.tmp.name) / "site.toml"
+        sample = (BASE / "config/monitor.toml").read_text(encoding="utf8")
+        base = "\n".join(s for s in sample.splitlines() if not s.startswith("live_average_seconds"))
+        path.write_text(base, encoding="utf8")
+        self.assertEqual(load(path, replay=True)[0]["live_average_seconds"], 300)
+        for value in ("0", "-1", "true", "1.5"):
+            with self.subTest(value=value):
+                path.write_text(f"live_average_seconds = {value}\n" + base, encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "live_average_seconds"):
+                    load(path, replay=True)
+        path.write_text("live_average_seconds = 120\n" + base, encoding="utf8")
+        self.assertEqual(load(path, replay=True)[0]["live_average_seconds"], 120)
+        os.environ["AMR_LIVE_AVERAGE_SECONDS"] = "90"
+        self.assertEqual(load(path, replay=True)[0]["live_average_seconds"], 90)
+
     def test_message_history_size(self):
         path = Path(self.tmp.name) / "site.toml"
         sample = (BASE / "config/monitor.toml").read_text(encoding="utf8")

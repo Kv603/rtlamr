@@ -16,7 +16,7 @@ for i in range(721):
         load = 8 + 3 * math.sin(i / 29) + random.uniform(-1.5, 1.5)
         if 60 <= i < 98 or 380 <= i < 446 or 620 <= i < 643:
             load += 10
-        if 110 <= i < 133:
+        if 110 <= i < 146:  # 18 minutes shows both held power and confirmed zero.
             load = 0
         raw += round(load)
     stamp = datetime.fromtimestamp(t, timezone.utc).isoformat()

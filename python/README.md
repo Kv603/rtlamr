@@ -8,7 +8,7 @@ Run commands from `rtlamr/python`. The service needs Python 3.11+ with SQLite 3.
 python3 monitor.py --replay examples/sample.jsonl
 ```
 
-On Windows use `py -3` in place of `python3`. Open the [power graph](http://127.0.0.1:8080/) and [reader diagnostics](http://127.0.0.1:8080/stats.html). The short fixture has 11 reports, 10 pairs at 1.20 kW and one interval at 0.100 kWh. For six hours with a zero, a recovered gap and an unresolved gap, run the following in a POSIX shell.
+On Windows use `py -3` in place of `python3`. Open the [power graph](http://127.0.0.1:8080/) and [reader diagnostics](http://127.0.0.1:8080/stats.html). The short fixture has 11 reports, 10 pairs at 1.20 kW and one interval at 0.100 kWh. For six hours with held power, a confirmed zero, a recovered gap and an unresolved gap, run the following in a POSIX shell.
 
 ```sh
 python3 examples/demo.py > /tmp/amr-demo.jsonl
@@ -66,7 +66,7 @@ If SCM+ is arriving but diagnostics show repeated misaligned IDM packets, check 
 py -3 windows_test.py
 ```
 
-The launcher binds the web and radio ports to loopback, starts its own radio and monitor, forces publishing off and keeps a separate database per meter under `data/windows-test/`. Press Ctrl+C to stop both. A running reader means the radio is connected. Look for increasing valid SCM+ and IDM counts on [diagnostics](http://127.0.0.1:8080/stats.html). The graph needs two live readings. Check the phase and scale below before trusting the units. If the radio exits, read its console output, then test the device alone with `.\bin\rtl-sdr\rtl_test.exe -d 0`. Stop the device test before retrying.
+The launcher binds the web and radio ports to loopback, starts its own radio and monitor, forces publishing off and keeps a separate database per meter under `data/windows-test/`. Press Ctrl+C to stop both. A running reader means the radio is connected. Look for increasing valid SCM+ and IDM counts on [diagnostics](http://127.0.0.1:8080/stats.html). Live power appears after the first counter increase or a confirmed zero. Check the phase and scale below before trusting the units. If the radio exits, read its console output, then test the device alone with `.\bin\rtl-sdr\rtl_test.exe -d 0`. Stop the device test before retrying.
 
 To test publishers later, stop the launcher. Run `.\bin\rtl-sdr\rtl_tcp.exe -a 127.0.0.1 -p 1234 -d 0` in one terminal and the regular monitor in another. Set `reader = 'bin\rtlamr.exe'` in `config/site.toml` and set the actual meter ID there. Use `py -3 monitor.py --config config/site.toml`. Stop both terminals when finished.
 
@@ -110,19 +110,33 @@ To switch modes, run `docker compose down` **before** changing the profile. Keep
 
 ### Web access
 
-Use `listen` and `port` for native service binding or the host mapping above. The default is loopback. For a LAN display, bind to a reachable LAN address and allow the web port only on the intended network. The built-in server has no login or HTTPS. Use a trusted network or a protected proxy. Set `diagnostics_networks` to allowed source CIDRs to protect both `/stats.html` and `/api/stats`. An empty list permits all dashboard clients. The server uses the TCP peer address and ignores forwarded headers. Verify the source address seen behind NAT or a proxy.
+Use `listen` and `port` for native service binding or the host mapping above. The default is loopback. For a LAN display, bind to a reachable LAN address and allow the web port only on the intended network. The built-in server has no login or HTTPS. Use a trusted network or a protected proxy. Set `diagnostics_networks` to allowed source CIDRs to protect `/stats.html`, `/messages.html` and their APIs. An empty list permits all dashboard clients. The server uses the TCP peer address and ignores forwarded headers. Verify the source address seen behind NAT or a proxy.
 
 The graph updates every five seconds using local data. It shows browser-local time and the latest live reading with its age. Hover, tap or use the arrow keys to inspect values. The default is [live detail for six hours](http://127.0.0.1:8080/?view=live&duration=360). Other examples include [30 minutes](http://127.0.0.1:8080/?view=live&duration=30), [daily averages at five-minute resolution](http://127.0.0.1:8080/?view=average&duration=1440) and [three-day overlay](http://127.0.0.1:8080/?view=overlay&duration=4320). Use Custom for any positive whole number of minutes. Invalid settings fall back independently. The window is clipped to retained history.
 
-### Recent meter messages
+### Live power
 
-The bottom of `/stats.html` shows the latest IDM and SCM+ messages, newest first in each table. Both tables refresh every five seconds. Set `message_history_size` to a positive integer in the monitor TOML file to change the default of 10 rows per type. The history stays in memory across reader reconnects and clears when the Python service restarts.
+Set `live_average_seconds = 300` in the monitor TOML file for a five-minute rolling average (the default). Use a positive whole number of seconds. The environment override is `AMR_LIVE_AVERAGE_SECONDS`, or `LIVE_AVERAGE_SECONDS` in the Compose `.env` file. Restart the service to apply changes. The same database works with a different window.
+
+Each accepted SCM+ reading ends a new window. The mean weights each pair's kW by the seconds it covers, counting only the overlapping portion of the oldest pair. During startup the mean uses the time observed so far. Unchanged counters still contribute elapsed time.
+
+- **Held** means the whole rolling window was flat. The last positive estimate stays visible, with a dotted line on the graph. Without a prior positive estimate the display shows **Waiting**.
+- **Zero** requires fresh SCM+ readings showing an unchanged counter for three full windows since the last increase or baseline (15 minutes by default). An increase immediately resumes the rolling calculation. Silence makes the reading stale. A timeout, reader restart or confirmed reset starts a new baseline.
+- **Historical consumption** stays on fixed five-minute boundaries. Provisional energy uses the original SCM+ pairs. Valid IDM intervals replace estimates, including with measured zeroes. Held power never adds to energy totals.
+
+### Meter messages
+
+The bottom of `/stats.html` shows the latest IDM and SCM+ messages, newest first in each table. Both tables refresh every five seconds. Set `message_history_size` to a positive integer in the monitor TOML file to change the default of 10 rows per type. These recent lists stay in memory across reader reconnects and clear when the Python service restarts.
 
 Each row shows the local receipt time and the complete JSON line from rtlamr. Today's messages show only `hh:mm:ss` on a 24-hour clock. Earlier messages also show the date. Hover over a timestamp for the exact Unix time in seconds.
 
 A red cell gives the reason for a rejection. Accepted messages have a blank reason, even if the service skipped individual IDM intervals. A suspected counter reset keeps its original rejection reason after a later reading confirms the reset. Lines without a recognizable IDM or SCM+ type count as discarded and have no table row.
 
-**Anyone with diagnostics access can read the full messages, including meter IDs**, through `/stats.html` and `/api/stats`. Set `diagnostics_networks` if only some dashboard clients should see them. The graph API omits the message history.
+Select **Browse all meter messages** below the tables to open [the archive](http://127.0.0.1:8080/messages.html). It shows 25 rows per page by default. Choose newest or oldest first, change the page size, or enter a case-insensitive substring of the raw line or rejection reason and select **Apply**. Paging excludes newer arrivals until you select **Refresh**.
+
+SQLite stores every reader output line from this version onward, including duplicates, rejected reports and malformed input. The `raw_messages` table keeps the original bytes, receipt time, recognized type and rejection reason for `retention_days` (default 3). Replay uses an in-memory database. The archive survives normal service restarts. Protect the database and backups.
+
+**Anyone with diagnostics access can read the full messages, including meter IDs**, through the diagnostics pages and `/api/stats` or `/api/messages`. Set `diagnostics_networks` if only some dashboard clients should see them. The graph API omits the message history.
 
 ### Full-screen wall display
 
@@ -138,10 +152,10 @@ For a Raspberry Pi already running Chromium in kiosk mode, point the browser dir
 
 The wall layout fills the available window on load and refresh without scrolling. Chromium's kiosk settings handle the browser controls. In a regular tab, use **Full Screen** to hide them.
 
-- **Current power** is the latest SCM+ pair. A dash and a status message replace the value when the reading is stale or unavailable.
+- **Current power** is the rolling SCM+ estimate. A dash and a status message replace the value when the reading is stale or unavailable.
 - **Average** is the dashed line. It weights each five-minute average by the time it covers inside the window, including measured zeroes and recovered history. The blue area shows the trend of those averages. Missing time and unfinished intervals contribute no weight.
-- **Observed peak** is the highest short SCM+ reading in the window. Each reading averages the time between two reports, so a shorter surge can go undetected. The orange curve follows the highest readings in each meter interval. A single reading spanning two intervals appears once if it is the highest in both.
-- **Coverage** appears beneath a figure when history is short or readings are missing. Shading marks gaps in live readings. An IDM recovery can restore the blue area while the orange line stays broken. Smoothing affects the curves only. The figures and labeled peaks use the original readings.
+- **Live peak** is the highest rolling SCM+ estimate in the displayed range. The orange curve follows the highest estimates in each meter interval. Shorter surges can go undetected.
+- **Coverage** appears beneath a figure when history is short or readings are missing. Shading marks gaps in live readings. An IDM recovery can restore the blue area while the orange line stays broken.
 
 ### Printed City
 
@@ -149,7 +163,7 @@ Select **Printed City** beside **Full Screen**, or point the Chromium kiosk at [
 
 Read the skyline from left to right. The 12 finished lots cover the last hour, regardless of the dashboard range. The rightmost lot is the current five-minute print.
 
-- Each roof shows average kW. A gold light marks the highest observed short reading in that interval. Roofs, lights and the active print share a scale that adjusts to demand.
+- Each roof shows average kW. A gold light marks the highest rolling SCM+ estimate when it reaches or exceeds that average. Roofs, lights and the active print share a scale that adjusts to demand.
 - The mint tower grows with measured energy. The nozzle sweeps faster at higher power, but only new energy adds floors. **Energy so far** shows kWh recorded in the open interval. A dash means no measurement is available yet.
 - A platform marked **0** means measured zero. A barrier means the average is missing. A striped blue building shows a recovered average. A recovered average alone cannot establish a peak.
 - A stale reading or lost connection clears current power and parks the nozzle. After the first successful refresh, the skyline keeps advancing on the meter's five-minute schedule even during an outage. Reconnection fills in available history.
@@ -187,7 +201,7 @@ The example disables all four publishers. **An omitted section or an enabled des
 
 | Section | Required for sending | Format |
 | --- | --- | --- |
-| `mqtt` | Broker host, port, TLS switch, `mqtt_username`, `mqtt_password` | Numeric `power/kw` for each live pair and `power/kwh` once for the latest completed usable interval. No historical replay or corrections. |
+| `mqtt` | Broker host, port, TLS switch, `mqtt_username`, `mqtt_password` | Numeric `power/kw` for each available rolling estimate, including held values and confirmed zeroes. Waiting sends no value. `power/kwh` is sent once for the latest completed usable interval. No historical replay or corrections. |
 | `influx` | Same MQTT broker settings and credentials, independent of `mqtt.enabled` | `timeseries/power` carries only `power,where=psnh,type=amr kwh=0.10,kw=1.20 1767225900000000000` for the example ending 2026-01-01 00:05 UTC. |
 | `iotplotter` | Feed ID and `iotplotter_key` | [HTTPS API](https://iotplotter.com/docs/). Automatic mode uses epoch,metric,value CSV for one interval and timestamped JSON for multiple intervals. Metrics are `Consumption`, `kWh`, `kW`, `SecondsSinceLast`. |
 | `thingspeak` | Channel ID and `thingspeak_key` | [HTTPS bulk JSON](https://www.mathworks.com/help/thingspeak/bulkwritejsondata.html) with unique UTC `created_at`. Fields 1–4 hold raw count, kWh, kW and longest reception gap in seconds. |

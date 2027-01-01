@@ -2,6 +2,8 @@
 meter_id = 12345678
 wh_per_count = 1.0
 idm_wh_per_count = 1.0
+# Live SCM+ averaging window. Zero requires three full windows without a change.
+live_average_seconds = 300
 # UTC seconds past a five-minute boundary. Match to Time - TransmitTimeOffset / 16.
 interval_offset = 0
 alignment_tolerance = 15

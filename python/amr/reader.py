@@ -137,7 +137,8 @@ def replay(m, stream):
             t = timestamp(packet["Time"])
         except (KeyError, TypeError, ValueError, OverflowError, OSError, RecursionError) as exc:
             # An invalid timestamp cannot advance the replay clock.
-            m.record_message(packet, line, now if now is not None else time.time(), exc)
+            with m.lock, m.db:
+                m.record_message(packet, line, now if now is not None else time.time(), exc)
             m.counts["discarded"] += 1
             continue
         if now is None:
