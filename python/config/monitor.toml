@@ -12,6 +12,8 @@ listen = "127.0.0.1"
 port = 8080
 # Empty allows the same clients as the graph. Example ["127.0.0.1/32","192.168.1.0/24"]
 diagnostics_networks = []
+# Recent JSON lines per message type on /stats.html, including rejections.
+message_history_size = 10
 
 reader = "rtlamr"
 server = "127.0.0.1:1234"

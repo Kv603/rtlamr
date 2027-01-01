@@ -1,7 +1,6 @@
 """Decode the JSON emitted by protocol.LogMessage and handle meter time."""
 import base64
 from datetime import datetime
-import json
 import math
 
 STEP = 300
@@ -33,8 +32,7 @@ def unsigned(value, bits):
     return value
 
 
-def decode(line, cfg, now):
-    packet = json.loads(line)
+def decode(packet, cfg, now):
     t = timestamp(packet["Time"])
     if t > now or now - t > cfg["max_delay_seconds"]:
         raise ValueError("outside reception window")
@@ -44,8 +42,10 @@ def decode(line, cfg, now):
         if unsigned(msg["EndpointID"], 32) != cfg["meter_id"]:
             raise ValueError("wrong meter")
         return kind, t, unsigned(msg["Consumption"], 32)
-    if kind != "IDM" or unsigned(msg["ERTSerialNumber"], 32) != cfg["meter_id"]:
+    if kind != "IDM":
         raise ValueError("unsupported message")
+    if unsigned(msg["ERTSerialNumber"], 32) != cfg["meter_id"]:
+        raise ValueError("wrong meter")
     index = unsigned(msg["ConsumptionIntervalCount"], 8)
     ticks = unsigned(msg["TransmitTimeOffset"], 16)
     diffs = msg["DifferentialConsumptionIntervals"]

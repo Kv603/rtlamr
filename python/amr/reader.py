@@ -131,9 +131,13 @@ def replay(m, stream):
     """Consume an offline JSONL file on its original timeline. Then let the clock run."""
     now = None
     for line in stream:
+        packet = None
         try:
-            t = timestamp(json.loads(line)["Time"])
-        except (KeyError, TypeError, ValueError, OverflowError, OSError, RecursionError):
+            packet = json.loads(line)
+            t = timestamp(packet["Time"])
+        except (KeyError, TypeError, ValueError, OverflowError, OSError, RecursionError) as exc:
+            # An invalid timestamp cannot advance the replay clock.
+            m.record_message(packet, line, now if now is not None else time.time(), exc)
             m.counts["discarded"] += 1
             continue
         if now is None:

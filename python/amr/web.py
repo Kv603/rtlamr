@@ -1,4 +1,4 @@
-"""Local, same-origin HTTP views. No raw packets, process arguments or configuration."""
+"""Local, same-origin HTTP views. Only diagnostics include raw meter messages."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
@@ -135,7 +135,7 @@ def diagnostics(m, now):
                     uploads=uploads, missing=missing, recovered=recovered,
                     gaps=gaps, longest=max(longest or 0, age(m.live["t"]) if m.live else 0,
                                            max((r["gap"] or 0 for r in rows), default=0)),
-                    events=history)
+                    events=history, messages={kind: list(rows) for kind, rows in m.messages.items()})
 
 
 def server(m, clock):
