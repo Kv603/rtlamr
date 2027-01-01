@@ -74,6 +74,9 @@ def load(path, replay=False):
         cfg = tomllib.load(file)
     cfg.setdefault("network_timeout", 8)
     cfg.setdefault("confirmation_seconds", 900)
+    history_size = cfg.setdefault("message_history_size", 10)
+    if type(history_size) is not int or not 0 < history_size <= sys.maxsize:
+        raise ValueError("Expected a positive integer for message_history_size")
     for key, convert in (("meter_id", int), ("server", str), ("database", str),
                          ("listen", str), ("port", int), ("wh_per_count", float),
                          ("idm_wh_per_count", float), ("interval_offset", int)):

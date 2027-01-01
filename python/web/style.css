@@ -54,6 +54,14 @@ dt, th { font-weight:500; color:var(--muted) }
 dd { text-align:right; margin:0; overflow-wrap:anywhere }
 table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; white-space:nowrap }
 td, th { padding:8px 12px 8px 0; border-bottom:1px solid #edf0f4 }
+.messages { table-layout:fixed; white-space:normal; overflow-wrap:anywhere }
+.messages th:first-child { width:84px }
+.messages th:last-child { width:190px }
+.messages td { vertical-align:top; line-height:1.5 }
+.messages time { font-size:11px; white-space:pre-line }
+.messages td:nth-child(2) { white-space:pre-wrap; font:12px/1.5 ui-monospace,Consolas,monospace }
+.messages :is(th,td):last-child { padding-inline:8px }
+.messages td:last-child:not(:empty) { background:var(--red); color:white; font-weight:550 }
 details { margin-top:14px; color:var(--muted); line-height:1.7; max-height:250px; overflow:auto }
 summary { cursor:pointer; color:#192436 }
 @media (max-width:760px) {
@@ -65,6 +73,10 @@ summary { cursor:pointer; color:#192436 }
   .controls, nav { width:100% }
   nav button { flex:1 0 auto; font-size:13px; padding:9px 5px }
   .stats section { padding:14px }
+  .messages th:first-child { width:70px }
+  .messages th:last-child { width:25% }
+  .messages :is(th,td) { font-size:12px; padding-right:5px }
+  .messages :is(th,td):last-child { padding-inline:5px }
   dl { font-size:13px }
   #plot { margin-top:14px }
   .legend { gap:12px }

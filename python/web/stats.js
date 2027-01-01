@@ -3,10 +3,19 @@ const $ = id => document.getElementById(id);
 const time = t => t == null ? "—" : new Date(t*1000).toLocaleString();
 const sec = n => n == null ? "—" : +n.toFixed(2) + " s";
 const arrival = r => r ? time(r.arrival)+" · "+sec(r.age)+" ago" : "—";
-function element(tag, text) {
+function element(tag, content) {
   const node = document.createElement(tag);
-  node.textContent = text ?? "—";
+  node.append(content ?? "—");
   return node;
+}
+function receivedTime(epoch, today) {
+  const date = new Date(epoch * 1000);
+  const clock = date.toTimeString().slice(0, 8);
+  const label = date.toDateString() === today ? clock : date.toLocaleDateString() + "\n" + clock;
+  const stamp = element("time", label);
+  stamp.dateTime = date.toISOString();
+  stamp.title = String(epoch) + " Unix seconds";
+  return stamp;
 }
 function list(id, entries) {
   $(id).replaceChildren(...Object.entries(entries).flatMap(([key,val]) => [element("dt",key),element("dd",val)]));
@@ -54,6 +63,11 @@ function show(d) {
   table("gaps",["Start","End","Duration","Cause","Unallocated change (kWh)"],
     d.gaps.map(g=>[time(g.begin),time(g.end),sec(g.seconds),g.reason,g.kwh==null?null:+g.kwh.toPrecision(6)]));
   table("events",["Time","Event"],d.events.map(e=>[time(e.t),e.description]));
+  const today = new Date(d.now * 1000).toDateString();
+  for (const [id, kind] of [["idm-messages", "IDM"], ["scm-messages", "SCM+"]]) {
+    table(id, ["Received", "Message", "Rejection reason"],
+      d.messages[kind].map(r => [receivedTime(r.received, today), r.line, r.reason ?? ""]));
+  }
 }
 async function refresh() {
   try {

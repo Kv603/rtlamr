@@ -108,6 +108,14 @@ class Meter(Case):
         self.assertAlmostEqual(self.slot()["kwh"], .1)
         self.assertEqual(self.slot()["state"], "provisional")
 
+    def test_replay_keeps_identifiable_rejections(self):
+        raw = b'{"Type":"IDM","Message":{}}\n'
+        replay(self.m, [scm(T).encode(), raw, b"bad", scm(T+30).encode()])
+        stats = diagnostics(self.m, T+30)
+        self.assertEqual(stats["counts"]["discarded"], 2)
+        self.assertEqual(stats["messages"]["IDM"],
+                         [dict(received=T, line=raw.decode().rstrip(), reason="missing Time")])
+
     def test_03_zero_and_duplicates(self):
         self.steady(delta=0)
         self.assertFalse(self.feed(scm(self.now), self.now))
@@ -134,6 +142,8 @@ class Meter(Case):
         self.assertEqual(self.m.counts["resets"], 1)
         self.assertAlmostEqual(self.m.live["kw"], 1.2)
         self.assertGreaterEqual(self.m.counts["discarded"], 14)
+        recent = diagnostics(self.m, self.now)["messages"]["SCM+"]
+        self.assertEqual([r["reason"] for r in recent[:2]], [None, "possible reset"])
 
     def test_06_boundary_and_gap_split(self):
         segments = [(T+290, T+310, 1.8)]
@@ -237,6 +247,63 @@ class Meter(Case):
 
 
 class Dashboard(Case):
+    def test_message_history(self):
+        raw = '  ' + line(T, EndpointID=12345678, Consumption=100, extra="<em>test</em>") + ' '
+        self.assertTrue(self.feed((raw + "\r\n").encode(), T+1.25))
+        self.assertFalse(self.feed(scm(T), T+2))
+        self.assertFalse(self.feed(scm(T+1), T+46))
+        self.assertFalse(self.feed(idm(T+74, [1]), T+74))
+        self.assertTrue(self.feed(idm(T+75, [1, 0], 75, PowerOutageFlags="QAAAAAAA"), T+75))
+        self.assertFalse(self.feed(idm(T+76, [1], 76, 5), T+76))
+        root = self.web()
+        with urlopen(root + "/api/stats") as response:
+            stats = json.load(response)
+        self.assertEqual(stats["messages"]["SCM+"], [
+            dict(received=T+46, line=scm(T+1), reason="outside reception window"),
+            dict(received=T+2, line=scm(T), reason="repeat"),
+            dict(received=T+1.25, line=raw, reason=None),
+        ])
+        rows = stats["messages"]["IDM"]
+        self.assertEqual([r["reason"] for r in rows],
+                         ["counter mismatch", None, "interval alignment"])
+        self.assertEqual(stats["counts"]["discarded"], 4)
+        self.assertEqual(stats["counts"]["misaligned"], 1)
+        self.assertEqual(stats["counts"]["outage_flags"], 1)
+        with urlopen(root + "/api/graph") as response:
+            graph_data = json.load(response)
+        self.assertNotIn("messages", graph_data)
+        self.assertNotIn("<em>test</em>", json.dumps(graph_data))
+
+    def test_message_history_limits_and_lifetime(self):
+        self.feed(idm(T, [1]), T)
+        self.steady()
+        self.m.disconnected(self.now, "test")
+        self.m.connected(self.now)
+        rows = diagnostics(self.m, self.now)["messages"]
+        self.assertEqual([r["received"] for r in rows["SCM+"]],
+                         [T + i*30 for i in range(10, 0, -1)])
+        self.assertEqual([r["line"] for r in rows["IDM"]], [idm(T, [1])])
+
+        self.cfg["message_history_size"] = 2
+        self.restart()
+        self.assertEqual(diagnostics(self.m, self.now)["messages"], {"IDM": [], "SCM+": []})
+        self.feed(scm(self.now), self.now)
+        for i in range(3):
+            self.feed(idm(T+301+i, [1], i+1, 1), T+301+i)
+        rows = diagnostics(self.m, self.now)["messages"]
+        self.assertEqual([r["received"] for r in rows["IDM"]], [T+303, T+302])
+        self.assertEqual(len(rows["SCM+"]), 1)
+
+    def test_only_identifiable_messages_enter_history(self):
+        for packet in ("bad", "null", "{}", '{"Type":[]}', line(T, "SCM"),
+                       '{"Type":"IDM"}', scm(T, meter=123)):
+            self.assertFalse(self.feed(packet, T))
+        stats = diagnostics(self.m, T)
+        self.assertEqual(stats["counts"]["discarded"], 7)
+        self.assertEqual(stats["messages"]["IDM"],
+                         [dict(received=T, line='{"Type":"IDM"}', reason="missing Time")])
+        self.assertEqual([r["reason"] for r in stats["messages"]["SCM+"]], ["wrong meter"])
+
     def test_marble_machine_uses_latest_power_without_live_history(self):
         self.steady(pairs=2, delta=60)
         root = self.web()

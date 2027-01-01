@@ -88,6 +88,16 @@ Use `listen` and `port` for native service binding or the host mapping above. Th
 
 The graph updates every five seconds using local data. It shows browser-local time and the latest live reading with its age. Hover, tap or use the arrow keys to inspect values. The default is [live detail for six hours](http://127.0.0.1:8080/?view=live&duration=360). Other examples include [30 minutes](http://127.0.0.1:8080/?view=live&duration=30), [daily averages at five-minute resolution](http://127.0.0.1:8080/?view=average&duration=1440) and [three-day overlay](http://127.0.0.1:8080/?view=overlay&duration=4320). Use Custom for any positive whole number of minutes. Invalid settings fall back independently. The window is clipped to retained history.
 
+### Recent meter messages
+
+The bottom of `/stats.html` shows the latest IDM and SCM+ messages, newest first in each table. Both tables refresh every five seconds. Set `message_history_size` to a positive integer in the monitor TOML file to change the default of 10 rows per type. The history stays in memory across reader reconnects and clears when the Python service restarts.
+
+Each row shows the local receipt time and the complete JSON line from rtlamr. Today's messages show only `hh:mm:ss` on a 24-hour clock. Earlier messages also show the date. Hover over a timestamp for the exact Unix time in seconds.
+
+A red cell gives the reason for a rejection. Accepted messages have a blank reason, even if the service skipped individual IDM intervals. A suspected counter reset keeps its original rejection reason after a later reading confirms the reset. Lines without a recognizable IDM or SCM+ type count as discarded and have no table row.
+
+**Anyone with diagnostics access can read the full messages, including meter IDs**, through `/stats.html` and `/api/stats`. Set `diagnostics_networks` if only some dashboard clients should see them. The graph API omits the message history.
+
 ### Full-screen wall display
 
 Select **Full Screen** on the graph to keep the selected time range and open the wall display. Escape leaves browser full screen. **Dashboard** restores the previous view and range. Existing dashboard URLs still work.

@@ -46,6 +46,7 @@ class Monitor:
         self.lock = threading.RLock()
         self.primary = queue.Queue(maxsize=256)
         self.counts = Counter()
+        self.messages = {kind: deque(maxlen=cfg["message_history_size"]) for kind in ("IDM", "SCM+")}
         self.spacing = deque(maxlen=20)
         self.process = dict(state="starting", pid=None, started=None, restarts=0,
                             reason=None, retry=None, last_exit=None)
@@ -163,23 +164,43 @@ class Monitor:
         self.sql("""INSERT INTO intervals(end,gap) VALUES (?,?)
                     ON CONFLICT(end) DO UPDATE SET gap=coalesce(excluded.gap,gap)""", (end, gap))
 
+    def record_message(self, packet, line, now, error=None):
+        """Keep the original line and its decision, even if validation failed early."""
+        kind = packet.get("Type") if isinstance(packet, dict) else None
+        if kind not in ("IDM", "SCM+"):
+            return
+        if isinstance(line, (bytes, bytearray)):
+            line = line.decode(json.detect_encoding(line), errors="surrogatepass")
+        reason = None
+        if isinstance(error, KeyError):
+            reason = f"missing {error.args[0]}"
+        elif isinstance(error, TypeError):
+            reason = "invalid field type"
+        elif error is not None:
+            reason = str(error)
+        self.messages[kind].appendleft(dict(received=now, line=line.rstrip("\r\n"), reason=reason))
+
     def ingest(self, line, now):
         with self.lock, self.db:
             self.last_message = now
             self.counts["lines"] += 1
             self._advance(now)
+            packet = None
             try:
-                kind, t, payload = decode(line, self.cfg, now)
+                packet = json.loads(line)
+                kind, t, payload = decode(packet, self.cfg, now)
                 if kind == "SCM+":
                     self._scm(t, payload, now)
                 else:
                     self._idm(t, payload, now)
             except (ValueError, TypeError, KeyError, OverflowError, OSError, RecursionError) as exc:
+                self.record_message(packet, line, now, exc)
                 self.counts["discarded"] += 1
                 if isinstance(exc, Misaligned):
                     self.counts["misaligned"] += 1
                     self.rejected_phase = exc.phase
                 return False
+            self.record_message(packet, line, now)
             if self.timeouts or (self.last_valid is None and self.process["restarts"]):
                 self.event(now, "Meter reception restored")
             self.last_valid = now

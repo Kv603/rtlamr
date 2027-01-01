@@ -10,6 +10,19 @@ from test_monitor import BASE, Case
 
 
 class Settings(Case):
+    def test_message_history_size(self):
+        path = Path(self.tmp.name) / "site.toml"
+        sample = (BASE / "config/monitor.toml").read_text(encoding="utf8")
+        base = "\n".join(s for s in sample.splitlines() if not s.startswith("message_history_size"))
+        path.write_text(base, encoding="utf8")
+        cfg, _ = load(path, replay=True)
+        self.assertEqual(cfg["message_history_size"], 10)
+        for value in ("0", "-1", "true", "1.5"):
+            with self.subTest(value=value):
+                path.write_text(f"message_history_size = {value}\n" + base, encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "message_history_size"):
+                    load(path, replay=True)
+
     def configure(self, keys=None):
         path = Path(self.tmp.name) / "secrets.toml"
         if keys is not None:
