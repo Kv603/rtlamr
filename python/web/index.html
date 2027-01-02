@@ -107,11 +107,14 @@
       <output id="tip" hidden></output>
     </div>
     <footer>
-      <div class="legend">
-        <span id="detail">Live SCM+</span><span id="held" hidden>Held</span>
-        <span id="ted" hidden>TED Pro</span><span id="emporia" hidden>Emporia · 1 min</span>
-        <span id="mean">5-minute average</span>
-        <span id="backfill">IDM recovery</span><span id="blank">No data</span>
+      <div class="legend" role="group" aria-label="Visible graph layers">
+        <button type="button" id="detail" value="SCM">Live SCM+</button>
+        <button type="button" id="held" value="HELD" hidden>Held</button>
+        <button type="button" id="ted" value="TED" hidden>TED Pro</button>
+        <button type="button" id="emporia" value="EMPORIA" hidden>Emporia · 1 min</button>
+        <button type="button" id="mean" value="AVERAGE">5-minute average</button>
+        <button type="button" id="backfill" value="IDM">IDM recovery</button>
+        <button type="button" id="blank" value="NODATA">No data</button>
       </div>
       <div id="coverage"></div>
       <div id="wall-key">

@@ -1,24 +1,33 @@
 import {drawWall, summarize, windowName} from "./wall.js";
+import {selectedSources, toggleSource, visibleSeries} from "./legend.js";
 import {startCity} from "./city.js";
 import {startMarbles} from "./marbles.js";
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
 const views = [...document.querySelectorAll("[data-view]")];
+const legend = document.querySelectorAll(".legend button");
 const kw = n => n == null ? "—" : n > 0 && n < .01 ? "<0.01" : n.toFixed(2);
 const date = t => new Date(t * 1000);
 const stamp = t => date(t).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", second:"2-digit"});
-let data, cursor, request, timer, geometry;
+let data, series, cursor, request, timer, geometry;
 let wall = false, kiosk, summary, controlsTimer;
 function age(seconds) {
   if (seconds < 60) return Math.floor(seconds) + " s";
   if (seconds < 3600) return Math.floor(seconds / 60) + " min";
   return Math.floor(seconds / 3600) + " h " + Math.floor(seconds % 3600 / 60) + " min";
 }
+function applyLegend() {
+  const selected = selectedSources(new URLSearchParams(location.search));
+  for (const button of legend) button.setAttribute("aria-pressed", selected.has(button.value));
+  if (!data) return;
+  // Filter once per refresh or click, keeping the full response for toggling back on.
+  series = visibleSeries(data, selected);
+  render();
+}
 function render() {
   if (kiosk) return kiosk.resize();
   if (!data) return;
-  const {live, ted, emporia, averages, missing, begin, now, view} = data;
   const W = canvas.clientWidth, H = canvas.clientHeight, scale = devicePixelRatio || 1;
   canvas.width = W * scale;
   canvas.height = H * scale;
@@ -27,11 +36,13 @@ function render() {
     drawWall(ctx, W, H, data, summary);
     return;
   }
+  const {begin, now, view} = data;
+  const {live, ted, emporia, averages, missing} = series;
   const left = 48, right = W-12, top = 26, bottom = H-42;
   geometry = {left, right};
   const span = Math.max(now-begin, .001);
   const x = t => left + (right-left) * (t-begin)/span;
-  const traces = [live, ted ?? [], emporia ?? [], averages];
+  const traces = [live, ted, emporia, averages];
   let peak = 0;
   for (const trace of traces) for (const row of trace) peak = Math.max(peak, row[2]);
   const steps = Math.max(3, Math.min(8, Math.floor((bottom-top)/55)));
@@ -107,7 +118,7 @@ function render() {
       const row = trace.find(([a,b]) => t>=a && t<b);
       if (row) info.push(labels[row[3]] + "   " + kw(row[2]) + " kW");
     }
-    if (info.length === 1) info.push("No data");
+    if (missing.some(([a,b]) => t>=a && t<b)) info.push("No data");
     tip.textContent = info.join("\n");
     tip.style.left = Math.max(0, pos+tip.offsetWidth+18 > W ? pos-tip.offsetWidth-12 : pos+12) + "px";
     tip.style.top = top+"px";
@@ -187,7 +198,7 @@ function update() {
       extra.dataset.added = "true"; select.add(extra,0);
     }
   }
-  render();
+  applyLegend();
 }
 async function refresh() {
   clearTimeout(timer);
@@ -197,6 +208,7 @@ async function refresh() {
   try {
     // Kiosk views choose their data independently of the saved dashboard range.
     const query = new URLSearchParams(kiosk?.query ?? location.search);
+    query.delete("show");
     if (wall) query.set("view", "overlay");
     if (kiosk) query.set("display", new URLSearchParams(location.search).get("display"));
     const result = await fetch("/api/graph?" + query, {signal:pending.signal});
@@ -233,7 +245,8 @@ function syncLayout() {
   canvas.setAttribute("aria-label", wall ? "Five-minute averages and observed peaks in kilowatts" :
     "Power in kilowatts over time. Use left and right arrows to inspect readings.");
   if (!wall && !start && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  data = summary = geometry = cursor = null;
+  data = series = summary = geometry = cursor = null;
+  if (!wall && !start) applyLegend();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   kiosk = start ? start(canvas, refresh) : null;
   refresh();
@@ -278,12 +291,21 @@ $("dashboard").onclick = () => {
   }
 };
 function navigate(view, minutes) {
-  history.pushState(null, "", "/?" + new URLSearchParams({view, duration:minutes}));
+  const url = new URL(location.href);
+  url.searchParams.set("view", view);
+  url.searchParams.set("duration", minutes);
+  history.pushState(null, "", url);
   $("custom").hidden = true;
   cursor = null;
   refresh();
 }
 views.forEach(button => button.onclick = () => navigate(button.dataset.view, data?.minutes || 360));
+for (const button of legend) button.onclick = () => {
+  const url = new URL(location.href);
+  toggleSource(url.searchParams, button.value);
+  history.replaceState(history.state, "", url);
+  applyLegend();
+};
 $("duration").onchange = e => {
   if (e.target.value === "custom") {
     $("custom").hidden = false;
