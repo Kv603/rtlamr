@@ -114,6 +114,10 @@ Use `listen` and `port` for native service binding or the host mapping above. Th
 
 The graph updates every five seconds using local data. It shows browser-local time and the age of each live reading. Hover, tap or use the arrow keys to inspect values. The default is [live detail for six hours](http://127.0.0.1:8080/?view=live&duration=360). Other examples include [30 minutes](http://127.0.0.1:8080/?view=live&duration=30), [daily averages at five-minute resolution](http://127.0.0.1:8080/?view=average&duration=1440) and [three-day overlay](http://127.0.0.1:8080/?view=overlay&duration=4320). Use Custom for any positive whole number of minutes. Invalid settings fall back independently. The window is clipped to retained history.
 
+Click a legend item below the graph to hide or restore it. You can also tab to it and press Space or Enter. Hidden items are crossed out and excluded from the scale and tooltip. The URL updates as you click, so you can bookmark the selection. It carries across time windows and graph views. The readings above the graph and the full-screen displays stay unchanged.
+
+Use [`?show=SCM+TED`](http://127.0.0.1:8080/?show=SCM+TED) for just the rolling SCM+ line and TED Pro. Join names with `+` in any order. The other names are `HELD` for dotted SCM+ readings, `EMPORIA`, `AVERAGE` for the five-minute average, `IDM` for recovery and `NODATA` for gap shading and labels. Only items available in the selected view can appear. For example, [`?view=overlay&show=SCM+HELD+AVERAGE+IDM`](http://127.0.0.1:8080/?view=overlay&show=SCM+HELD+AVERAGE+IDM) includes all four radio traces. Use `show=none` to hide everything or remove `show` to restore all items.
+
 ### Live power
 
 The dashboard shows SCM+ power by default. With multiple sources, the readings above all three graph views match the line colors. [TED Pro](#optional-ted-pro) is blue, [Emporia Vue](#optional-emporia-vue) is purple and SCM+ is red. Each has its own timestamp and status. Only fresh, successful Emporia readings appear above the graph. The wall display, Printed City and Marble Machine use the first available live reading in this order — TED Pro, Emporia, then SCM+.

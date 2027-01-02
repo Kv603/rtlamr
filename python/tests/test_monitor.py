@@ -520,6 +520,9 @@ class Dashboard(Case):
         root = self.web()
         with urlopen(root) as page:
             self.assertIn(b"Makerspace Current Power Use",page.read())
+        for path in ("/chart.js", "/legend.js"):
+            with urlopen(root + path) as response:
+                self.assertEqual(response.headers.get_content_type(), "text/javascript")
         with urlopen(root+"/api/graph") as page:
             data = json.load(page)
         self.assertEqual((data["view"], data["minutes"]), ("live",360))
